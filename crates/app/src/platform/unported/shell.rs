@@ -36,6 +36,38 @@ impl Shell for SystemShell {
         Err(ShellError::Unsupported)
     }
 
+    #[cfg(target_os = "macos")]
+    fn type_apps(&self, path: &Path, icon_px: u32) -> Vec<crate::shell::TypeApp> {
+        if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
+            return Vec::new();
+        }
+        macos::native::type_apps(path, icon_px)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
+        if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
+            return Err(ShellError::Unsupported);
+        }
+        let app = Path::new(id);
+        if !app.is_absolute() || !app.is_dir() {
+            return Ok(false);
+        }
+        macos::open(path, &["-a", id])?;
+        Ok(true)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn choose_app(&self, path: &Path, _owner: Option<WindowRef>) -> Result<(), ShellError> {
+        if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
+            return Err(ShellError::Unsupported);
+        }
+        if let Some(app) = macos::native::choose_app() {
+            macos::open(path, &["-a", &app])?;
+        }
+        Ok(())
+    }
+
     /// Environment variables aren't expanded here: the text stays as written.
     fn expand_env(&self, input: &str) -> String {
         input.to_owned()

@@ -129,3 +129,58 @@ bool arke_date(int64_t seconds, uint8_t part, char *out, size_t capacity) {
         return [[formats[part] stringFromDate:date] getCString:out maxLength:capacity encoding:NSUTF8StringEncoding];
     }
 }
+
+// Query Launch Services on the menu worker. Prefer the actual default over
+// duplicate installations of the same bundle (e.g. on mounted disk images).
+typedef void (*ArkeAppVisitor)(void *, const char *, const char *);
+
+static void visitApp(NSURL *url, void *context, ArkeAppVisitor visit) {
+    NSString *name = [NSFileManager.defaultManager displayNameAtPath:url.path];
+    if ([name.pathExtension.lowercaseString isEqualToString:@"app"])
+        name = name.stringByDeletingPathExtension;
+    if (url.path.length && name.length)
+        visit(context, url.path.UTF8String, name.UTF8String);
+}
+
+void arke_type_apps(const char *file, void *context, ArkeAppVisitor visit) {
+    @autoreleasepool {
+        NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:file] isDirectory:NO];
+        NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+        NSMutableOrderedSet<NSURL *> *apps = [NSMutableOrderedSet orderedSet];
+        NSURL *preferred = [workspace URLForApplicationToOpenURL:url];
+        if (preferred) [apps addObject:preferred];
+        if (@available(macOS 12.0, *))
+            [apps addObjectsFromArray:[workspace URLsForApplicationsToOpenURL:url]];
+        NSMutableSet *seen = [NSMutableSet set];
+        for (NSURL *app in apps) {
+            if (!app.isFileURL || ![app checkResourceIsReachableAndReturnError:nil]) continue;
+            NSString *key = [NSBundle bundleWithURL:app].bundleIdentifier ?: app.path;
+            if ([seen containsObject:key] || [key isEqualToString:NSBundle.mainBundle.bundleIdentifier])
+                continue;
+            [seen addObject:key];
+            visitApp(app, context, visit);
+        }
+    }
+}
+
+// Keep the callback on the calling thread, including when a worker waits for
+// the panel. Cancelling leaves the result empty.
+void arke_choose_app(void *context, ArkeAppVisitor visit) {
+    @autoreleasepool {
+        __block NSURL *selection = nil;
+        void (^choose)(void) = ^{
+            NSOpenPanel *panel = NSOpenPanel.openPanel;
+            panel.directoryURL = [NSURL fileURLWithPath:@"/Applications" isDirectory:YES];
+            panel.canChooseDirectories = NO;
+            panel.treatsFilePackagesAsDirectories = NO;
+            if (@available(macOS 11.0, *))
+                panel.allowedContentTypes = @[UTTypeApplicationBundle];
+            else
+                panel.allowedFileTypes = @[@"app"];
+            if ([panel runModal] == NSModalResponseOK) selection = panel.URL;
+        };
+        if (NSThread.isMainThread) choose();
+        else dispatch_sync(dispatch_get_main_queue(), choose);
+        if (selection) visitApp(selection, context, visit);
+    }
+}

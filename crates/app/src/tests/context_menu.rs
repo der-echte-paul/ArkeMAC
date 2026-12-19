@@ -134,16 +134,16 @@ fn shortcuts_to_folders_open_inside_arke(cx: &mut TestAppContext) {
 /// app" dialog (the one with "Always") off the UI thread. Folders and multi-selections don't
 /// offer "Open with".
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn open_with_opens_choose_another_app_for_one_file(cx: &mut TestAppContext) {
+    let root = if cfg!(windows) { r"C:\w" } else { "/w" };
     let fs = FakeFs::new();
     fs.insert_dir(
-        r"C:\w",
+        root,
         vec![dir("docs"), file("a.log", 1), file("b.log", 1)],
     );
     let shell = Arc::new(FakeShell::default());
-    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\w");
-    wait_until(cx, &view, "load", loaded(r"C:\w"));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), root);
+    wait_until(cx, &view, "load", loaded(root));
     // Order: docs, a.log, b.log.
     let choose = format!("{} ›", t!("menu.open_with_menu"));
 
@@ -152,7 +152,7 @@ fn open_with_opens_choose_another_app_for_one_file(cx: &mut TestAppContext) {
     assert!(labels.contains(&choose), "{labels:?}");
     run_command(&view, cx, MenuCommand::ChooseApp);
     wait_shell("choose another app", || !shell.chose_app.lock().is_empty());
-    assert_eq!(*shell.chose_app.lock(), [PathBuf::from(r"C:\w\a.log")]);
+    assert_eq!(*shell.chose_app.lock(), [Path::new(root).join("a.log")]);
     assert!(
         shell.opened.lock().is_empty(),
         "the file should not also open with its current app"
@@ -677,10 +677,10 @@ fn custom_open_with_programs_show_in_the_menu(cx: &mut TestAppContext) {
 /// it), then "Choose another app". The keyboard lands on the first app, and Enter opens the
 /// file with it, off the UI thread.
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
+    let root = if cfg!(windows) { r"C:\ow" } else { "/ow" };
     let fs = FakeFs::new();
-    fs.insert_dir(r"C:\ow", vec![file("a.txt", 1)]);
+    fs.insert_dir(root, vec![file("a.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
     shell.type_apps.lock().extend([
         (r"C:\Windows\notepad.exe".to_owned(), "Notepad".to_owned()),
@@ -689,8 +689,8 @@ fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
             "Photos".to_owned(),
         ),
     ]);
-    let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\ow");
-    wait_until(cx, &view, "load", loaded(r"C:\ow"));
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), root);
+    wait_until(cx, &view, "load", loaded(root));
     let reads = || {
         shell
             .type_apps_read
@@ -732,7 +732,7 @@ fn open_with_lists_the_types_apps_when_it_opens(cx: &mut TestAppContext) {
     assert_eq!(
         *shell.opened_with.lock(),
         [(
-            PathBuf::from(r"C:\ow\a.txt"),
+            Path::new(root).join("a.txt"),
             r"C:\Windows\notepad.exe".to_owned()
         )]
     );

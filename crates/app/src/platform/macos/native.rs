@@ -1,5 +1,6 @@
 //! Native bridge. AppKit consumes the borrowed buffers synchronously.
-use std::ffi::{CString, c_char};
+use crate::shell::TypeApp;
+use std::ffi::{CStr, CString, c_char, c_void};
 use std::path::{Path, PathBuf};
 
 use arke_core::thumbs::Thumbnail;
@@ -79,4 +80,68 @@ pub(crate) fn preview(paths: &[PathBuf]) -> bool {
     let pointers: Vec<_> = names.iter().map(|s| s.as_ptr()).collect();
     // SAFETY: the array and strings live until the native controller has copied the URLs.
     unsafe { arke_preview(pointers.as_ptr(), pointers.len()) }
+}
+
+type AppVisitor = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char);
+
+unsafe extern "C" {
+    fn arke_type_apps(file: *const c_char, context: *mut c_void, visit: AppVisitor);
+    fn arke_choose_app(context: *mut c_void, visit: AppVisitor);
+}
+
+unsafe extern "C" fn collect_app(context: *mut c_void, path: *const c_char, name: *const c_char) {
+    // SAFETY: visitApp borrows two NUL-terminated UTF-8 strings and calls us
+    // synchronously with the unique vector passed to the native function.
+    let (apps, path, name) = unsafe {
+        (
+            &mut *context.cast::<Vec<TypeApp>>(),
+            CStr::from_ptr(path),
+            CStr::from_ptr(name),
+        )
+    };
+    if let (Ok(id), Ok(name)) = (path.to_str(), name.to_str()) {
+        apps.push(TypeApp {
+            id: id.into(),
+            name: name.into(),
+            icon: None,
+        });
+    }
+}
+
+pub(crate) fn type_apps(path: &Path, px: u32) -> Vec<TypeApp> {
+    let mut apps = Vec::<TypeApp>::new();
+    if let Some(file) = path.to_str().and_then(|s| CString::new(s).ok()) {
+        // SAFETY: neither the vector nor the file name is retained.
+        unsafe { arke_type_apps(file.as_ptr(), (&raw mut apps).cast(), collect_app) };
+        for app in &mut apps {
+            app.icon = icon(&app.id, false, px);
+        }
+    }
+    apps
+}
+
+pub(crate) fn choose_app() -> Option<String> {
+    let mut apps = Vec::<TypeApp>::new();
+    // SAFETY: the panel finishes and the callback returns before the vector is read.
+    unsafe { arke_choose_app((&raw mut apps).cast(), collect_app) };
+    apps.pop().map(|app| app.id)
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn mac_open_with_registered_apps() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["Bild mit Ä.PNG", "document.pdf", "notes.txt"] {
+            let path = dir.path().join(name);
+            std::fs::write(&path, []).unwrap();
+            let apps = super::type_apps(&path, 32);
+            assert!(!apps.is_empty(), "{name}");
+            assert!(
+                apps.iter()
+                    .all(|a| !a.name.is_empty() && std::path::Path::new(&a.id).is_absolute())
+            );
+            assert!(apps.iter().any(|a| a.icon.is_some()));
+        }
+    }
 }
