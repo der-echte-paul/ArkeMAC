@@ -36,7 +36,7 @@ x11rb.workspace = true
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.5"
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSGeometry"] }
-objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSScreen", "NSWindow", "NSView", "NSResponder"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSApplication", "NSScreen", "NSWindow", "NSView", "NSResponder", "objc2-core-foundation"] }
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
