@@ -18,7 +18,11 @@ use crate::shell::{ATTR_HIDDEN, ATTR_READONLY};
 use crate::theme;
 
 /// Width of the labels in the rows.
-const LABEL_W: gpui::Pixels = px(100.);
+const LABEL_W: gpui::Pixels = px(if cfg!(target_os = "macos") {
+    116.
+} else {
+    100.
+});
 
 /// A row of a card, with the height it is drawn at (to size the window).
 struct CardRow {

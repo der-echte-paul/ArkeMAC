@@ -133,7 +133,7 @@ fn next_request() -> u64 {
 /// The row that opens a folder in the system's file manager: File Explorer on Windows, the
 /// desktop's own on Linux. Its access key stays File Explorer's (`access.open_explorer`).
 pub(crate) fn open_in_file_manager_label() -> std::borrow::Cow<'static, str> {
-    if cfg!(target_os = "linux") {
+    if cfg!(any(target_os = "linux", target_os = "macos")) {
         t!("menu.open_in_file_manager")
     } else {
         t!("menu.open_in_explorer")
@@ -143,7 +143,7 @@ pub(crate) fn open_in_file_manager_label() -> std::borrow::Cow<'static, str> {
 /// The row that shows an item in the system's file manager, as
 /// [`open_in_file_manager_label`].
 pub(crate) fn reveal_in_file_manager_label() -> std::borrow::Cow<'static, str> {
-    if cfg!(target_os = "linux") {
+    if cfg!(any(target_os = "linux", target_os = "macos")) {
         t!("menu.reveal_in_file_manager")
     } else {
         t!("menu.reveal_in_explorer")
@@ -732,6 +732,12 @@ fn item(
     shortcut: Option<&'static str>,
     command: MenuCommand,
 ) -> MenuEntry {
+    #[cfg(target_os = "macos")]
+    let shortcut = match (command, shortcut) {
+        (MenuCommand::Properties, Some(_)) => Some("⌘I"),
+        (MenuCommand::Open, Some("Enter")) => Some("⌘O"),
+        _ => shortcut,
+    };
     plain(label.into(), shortcut, command, true)
 }
 

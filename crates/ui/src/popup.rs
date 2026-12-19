@@ -737,15 +737,20 @@ pub fn open(
         show: false,
         // Under Wayland these are replaced before it shows (`popup/wayland.rs`), but not its
         // parent: a submenu's is its parent level.
-        kind: WindowKind::AnchoredPopup(PopupOptions {
-            parent: wayland_parent.unwrap_or(owner),
-            anchor_rect,
-            anchor: PopupAnchor::TopLeft,
-            gravity: PopupGravity::BottomRight,
-            constraint_adjustment: PopupConstraintAdjustment::empty(),
-            offset: Point::default(),
-            grab: false,
-        }),
+        kind: if cfg!(target_os = "macos") {
+            // GPUI on macOS supports borderless popups, but rejects AnchoredPopup.
+            WindowKind::PopUp
+        } else {
+            WindowKind::AnchoredPopup(PopupOptions {
+                parent: wayland_parent.unwrap_or(owner),
+                anchor_rect,
+                anchor: PopupAnchor::TopLeft,
+                gravity: PopupGravity::BottomRight,
+                constraint_adjustment: PopupConstraintAdjustment::empty(),
+                offset: Point::default(),
+                grab: false,
+            })
+        },
         is_movable: false,
         is_resizable: false,
         is_minimizable: false,
@@ -1140,6 +1145,13 @@ pub fn listener_in<T: 'static, E: ?Sized + 'static>(
 fn hwnd_of(window: &Window) -> Option<isize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     match HasWindowHandle::window_handle(window).ok()?.as_raw() {
+        #[cfg(target_os = "macos")]
+        RawWindowHandle::AppKit(handle) => {
+            // SAFETY: GPUI owns this NSView for the borrowed window's lifetime. Only
+            // the window number escapes, never the pointer (placement is deferred).
+            let view = unsafe { handle.ns_view.cast::<objc2_app_kit::NSView>().as_ref() };
+            Some(view.window()?.windowNumber())
+        }
         RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
         RawWindowHandle::Xcb(handle) => isize::try_from(handle.window.get()).ok(),
         RawWindowHandle::Xlib(handle) => isize::try_from(handle.window).ok(),
