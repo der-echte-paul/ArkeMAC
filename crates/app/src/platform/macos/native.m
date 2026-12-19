@@ -163,11 +163,48 @@ void arke_type_apps(const char *file, void *context, ArkeAppVisitor visit) {
     }
 }
 
-// Keep the callback on the calling thread, including when a worker waits for
-// the panel. Cancelling leaves the result empty.
-void arke_choose_app(void *context, ArkeAppVisitor visit) {
+// Never offer a system-wide association for a generic or unknown type.
+static UTType *fileType(NSURL *url) API_AVAILABLE(macos(12.0)) {
+    UTType *type = nil;
+    [url getResourceValue:&type forKey:NSURLContentTypeKey error:nil];
+    if (!type || type.dynamic || [type isEqual:UTTypeData] || [type isEqual:UTTypeContent] ||
+        [type isEqual:UTTypeItem] || [type conformsToType:UTTypeDirectory]) return nil;
+    return type;
+}
+
+// Only the shell worker waits. AppKit can ask for consent on the main queue.
+static BOOL setDefault(NSURL *choice, UTType *type) API_AVAILABLE(macos(12.0)) {
+    dispatch_semaphore_t done = dispatch_semaphore_create(0);
+    __block NSError *failure = nil;
+    [NSWorkspace.sharedWorkspace setDefaultApplicationAtURL:choice toOpenContentType:type
+        completionHandler:^(NSError *err) {
+            failure = err;
+            dispatch_semaphore_signal(done);
+        }];
+    dispatch_semaphore_wait(done, DISPATCH_TIME_FOREVER);
+    if (!failure) return YES;
+    if (![failure.domain isEqualToString:NSCocoaErrorDomain] || failure.code != NSUserCancelledError) {
+        dispatch_async(dispatch_get_main_queue(), ^{ [NSApp presentError:failure]; });
+    }
+    return NO;
+}
+
+void arke_choose_app(const char *file, bool german, void *context, ArkeAppVisitor visit) {
     @autoreleasepool {
+        NSCAssert(!NSThread.isMainThread, @"The app picker requires a shell worker");
         __block NSURL *selection = nil;
+        __block BOOL always = NO;
+        UTType *type = nil;
+        NSString *label = nil;
+        if (@available(macOS 12.0, *)) {
+            NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:file] isDirectory:NO];
+            type = fileType(url);
+            if (type) {
+                NSString *format = german ? @"Alle Dateien vom Typ „%@“ immer mit dieser App öffnen"
+                                          : @"Always open all “%@” files with this app";
+                label = [NSString stringWithFormat:format, type.localizedDescription ?: type.identifier];
+            }
+        }
         void (^choose)(void) = ^{
             NSOpenPanel *panel = NSOpenPanel.openPanel;
             panel.directoryURL = [NSURL fileURLWithPath:@"/Applications" isDirectory:YES];
@@ -177,10 +214,25 @@ void arke_choose_app(void *context, ArkeAppVisitor visit) {
                 panel.allowedContentTypes = @[UTTypeApplicationBundle];
             else
                 panel.allowedFileTypes = @[@"app"];
-            if ([panel runModal] == NSModalResponseOK) selection = panel.URL;
+            NSButton *check = nil;
+            if (label) {
+                check = [NSButton checkboxWithTitle:label target:nil action:nil];
+                check.state = NSControlStateValueOff;
+                [check sizeToFit];
+                panel.accessoryView = check;
+                panel.accessoryViewDisclosed = YES;
+            }
+            if ([panel runModal] == NSModalResponseOK) {
+                selection = panel.URL;
+                always = check.state == NSControlStateValueOn;
+            }
         };
-        if (NSThread.isMainThread) choose();
-        else dispatch_sync(dispatch_get_main_queue(), choose);
-        if (selection) visitApp(selection, context, visit);
+        dispatch_sync(dispatch_get_main_queue(), choose);
+        if (!selection) return;
+        if (@available(macOS 12.0, *)) {
+            // Use the exact type shown before the user chose an app.
+            if (always && !setDefault(selection, type)) return;
+        }
+        visitApp(selection, context, visit);
     }
 }

@@ -86,7 +86,8 @@ type AppVisitor = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char
 
 unsafe extern "C" {
     fn arke_type_apps(file: *const c_char, context: *mut c_void, visit: AppVisitor);
-    fn arke_choose_app(context: *mut c_void, visit: AppVisitor);
+    fn arke_choose_app(file: *const c_char, german: bool, context: *mut c_void, visit: AppVisitor);
+
 }
 
 unsafe extern "C" fn collect_app(context: *mut c_void, path: *const c_char, name: *const c_char) {
@@ -120,11 +121,23 @@ pub(crate) fn type_apps(path: &Path, px: u32) -> Vec<TypeApp> {
     apps
 }
 
-pub(crate) fn choose_app() -> Option<String> {
+pub(crate) fn choose_app(path: &Path) -> Result<Option<String>, crate::shell::ShellError> {
+    use crate::shell::ShellError;
+    let file = path
+        .to_str()
+        .and_then(|s| CString::new(s).ok())
+        .ok_or(ShellError::Unsupported)?;
     let mut apps = Vec::<TypeApp>::new();
     // SAFETY: the panel finishes and the callback returns before the vector is read.
-    unsafe { arke_choose_app((&raw mut apps).cast(), collect_app) };
-    apps.pop().map(|app| app.id)
+    unsafe {
+        arke_choose_app(
+            file.as_ptr(),
+            rust_i18n::locale().starts_with("de"),
+            (&raw mut apps).cast(),
+            collect_app,
+        )
+    };
+    Ok(apps.pop().map(|app| app.id))
 }
 
 #[cfg(test)]

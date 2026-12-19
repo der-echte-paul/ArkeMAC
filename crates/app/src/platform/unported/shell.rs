@@ -62,7 +62,7 @@ impl Shell for SystemShell {
         if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
             return Err(ShellError::Unsupported);
         }
-        if let Some(app) = macos::native::choose_app() {
+        if let Some(app) = macos::native::choose_app(path)? {
             macos::open(path, &["-a", &app])?;
         }
         Ok(())
