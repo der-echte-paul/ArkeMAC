@@ -1,4 +1,4 @@
-//! One retry at the failing item. Paths are arguments, never AppleScript source.
+//! Only retry locally denied operations. Paths are arguments, never AppleScript source.
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -49,18 +49,48 @@ fn script(source: &str, args: &[&str]) -> Result<String, ShellError> {
         .ok_or_else(invalid)
 }
 
-pub(super) fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
-    // Don't coerce a symlink to an AppleScript alias that might resolve its target.
-    if path.is_symlink() {
-        return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+pub(super) fn trash(paths: &[&Path]) -> Result<Vec<Option<PathBuf>>, ShellError> {
+    let args = paths
+        .iter()
+        .map(|p| {
+            // Never allow Finder to resolve a protected symlink to its target.
+            if std::fs::symlink_metadata(p)?.is_symlink() {
+                return Err(io::Error::from(io::ErrorKind::PermissionDenied).into());
+            }
+            p.to_str().ok_or_else(invalid)
+        })
+        .collect::<Result<Vec<_>, ShellError>>()?;
+    let result = script(include_str!("trash.applescript"), &args)?;
+    Ok(trash_destinations(paths, &result))
+}
+
+fn trash_destinations(paths: &[&Path], result: &str) -> Vec<Option<PathBuf>> {
+    let mut destinations: Vec<PathBuf> = serde_json::from_str(result).unwrap_or_default();
+    // Finder may reorder a batch. Never offer Undo for an ambiguous mapping.
+    if paths.len() == 1 && destinations.len() == 1 {
+        return vec![destinations.pop().filter(|p| p.is_absolute())];
     }
-    let result = script(
-        include_str!("trash.applescript"),
-        &[path.to_str().ok_or_else(invalid)?],
-    )?;
-    Ok(Path::new(&result)
-        .is_absolute()
-        .then(|| PathBuf::from(result)))
+    let mut unique = std::collections::HashMap::new();
+    for path in destinations.into_iter().filter(|p| p.is_absolute()) {
+        if let Some(name) = path.file_name() {
+            unique
+                .entry(name.to_owned())
+                .and_modify(|v| *v = None)
+                .or_insert(Some(path));
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for path in paths {
+        if let Some(name) = path.file_name()
+            && !seen.insert(name)
+        {
+            unique.remove(name);
+        }
+    }
+    paths
+        .iter()
+        .map(|p| unique.remove(p.file_name()?).flatten())
+        .collect()
 }
 
 const AUTHORIZE: &str = include_str!("authorize.applescript");
@@ -125,6 +155,16 @@ pub(super) fn create(target: &Path, folder: bool) -> Result<(), ShellError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn undo_matches_reordered_finder_results_and_skips_ambiguous_names() {
+        let paths = ["/one/a", "/one/b", "/one/c", "/two/c"].map(Path::new);
+        assert_eq!(
+            trash_destinations(&paths, r#"["/Trash/b","/Trash/c","/Trash/a",""]"#),
+            [Some("/Trash/a".into()), Some("/Trash/b".into()), None, None]
+        );
+        assert_eq!(trash_destinations(&paths, "[]"), vec![None; 4]);
+    }
 
     #[test]
     fn helper_preserves_names_and_never_replaces_existing_items() {

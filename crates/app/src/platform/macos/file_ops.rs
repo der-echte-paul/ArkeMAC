@@ -102,16 +102,52 @@ fn restore_parent(parent: &Path) -> Result<(), ShellError> {
     Ok(())
 }
 
-fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
+fn native_trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
     let mut result = None;
     let status = NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&*url(path)?, Some(&mut result))
         .map_err(error);
-    authorization::retry(
-        status.map(|()| result.and_then(|url| url.to_file_path())),
-        &[path],
-        || authorization::trash(path),
-    )
+    status.map(|()| result.and_then(|url| url.to_file_path()))
+}
+
+fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
+    authorization::retry(native_trash(path), &[path], || {
+        Ok(authorization::trash(&[path])?.pop().flatten())
+    })
+}
+
+fn trash_selection<'a>(
+    paths: impl Iterator<Item = &'a PathBuf>,
+    progress: &OpProgress,
+    mut completed: impl FnMut(&Path, Option<PathBuf>) -> Result<(), ShellError>,
+    mut attempt: impl FnMut(&Path) -> Result<Option<PathBuf>, ShellError>,
+    finder: impl FnOnce(&[&Path]) -> Result<Vec<Option<PathBuf>>, ShellError>,
+) -> Result<OpOutcome, ShellError> {
+    let mut denied = Vec::new();
+    let cancelled = || {
+        progress.wait_if_paused();
+        progress.cancel.load(Ordering::Acquire)
+    };
+    for path in paths {
+        if cancelled() {
+            return Ok(OpOutcome::Cancelled);
+        }
+        let result = authorization::retry(attempt(path).map(Some), &[path], || Ok(None))?;
+        match result {
+            Some(now) => completed(path, now)?,
+            None => denied.push(path.as_path()),
+        }
+    }
+    if !denied.is_empty() {
+        if cancelled() {
+            return Ok(OpOutcome::Cancelled);
+        }
+        let destinations = finder(&denied)?;
+        for (path, now) in denied.into_iter().zip(destinations) {
+            completed(path, now)?;
+        }
+    }
+    Ok(OpOutcome::Done)
 }
 
 fn duplicate(source: &Path) -> Result<PathBuf, ShellError> {
@@ -236,15 +272,19 @@ impl Batch<'_> {
                 paths,
                 recycle: true,
             } => {
-                for path in paths {
-                    if !self.step() {
-                        return Ok(OpOutcome::Cancelled);
-                    }
-                    if let Some(now) = trash(path)? {
-                        self.moved.push(back(path, &now)?);
-                    }
-                    self.done();
-                }
+                return trash_selection(
+                    paths.iter(),
+                    self.progress,
+                    |path, now| {
+                        if let Some(now) = now {
+                            self.moved.push(back(path, &now)?);
+                        }
+                        self.done();
+                        Ok(())
+                    },
+                    native_trash,
+                    authorization::trash,
+                );
             }
             FileOp::Delete { recycle: false, .. } => return Err(ShellError::Unsupported),
             FileOp::NewFolder { parent, name } | FileOp::NewFile { parent, name } => {
@@ -287,23 +327,30 @@ pub(crate) fn run(
 }
 pub(crate) fn undo(undo: &Undo, progress: &OpProgress) -> Result<OpOutcome, ShellError> {
     outcome(autoreleasepool(|_| {
-        for i in (0..undo.len()).rev() {
+        let items = match undo {
+            Undo::Remove(paths) => {
+                return trash_selection(
+                    paths.iter().rev(),
+                    progress,
+                    |_, _| {
+                        progress.done.fetch_add(1, Ordering::Relaxed);
+                        Ok(())
+                    },
+                    native_trash,
+                    authorization::trash,
+                );
+            }
+            Undo::PutBack(items) => items,
+        };
+        for item in items.iter().rev() {
             progress.wait_if_paused();
             if progress.cancel.load(Ordering::Acquire) {
                 return Ok(OpOutcome::Cancelled);
             }
-            match undo {
-                Undo::Remove(paths) => {
-                    trash(&paths[i])?;
-                }
-                Undo::PutBack(items) => {
-                    let item = &items[i];
-                    let target = child(&item.parent, &item.name)?;
-                    // A merged move may have removed the now-empty source directories.
-                    restore_parent(&item.parent)?;
-                    transfer(Path::new(&item.now), &target, true)?;
-                }
-            }
+            let target = child(&item.parent, &item.name)?;
+            // A merged move may have removed the now-empty source directories.
+            restore_parent(&item.parent)?;
+            transfer(Path::new(&item.now), &target, true)?;
             progress.done.fetch_add(1, Ordering::Relaxed);
         }
         Ok(OpOutcome::Done)
@@ -335,6 +382,42 @@ mod tests {
                 io::ErrorKind::Other
             );
         }
+    }
+
+    #[test]
+    fn one_finder_request_for_only_the_denied_items() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = ["first", "normal", "last"].map(|p| tmp.path().join(p));
+        let mut completed = Vec::new();
+        let status = trash_selection(
+            paths.iter(),
+            &OpProgress::default(),
+            |path, now| {
+                completed.push((path.to_owned(), now));
+                Ok(())
+            },
+            |path| {
+                if path == paths[1] {
+                    Ok(None)
+                } else {
+                    Err(io::Error::from(io::ErrorKind::PermissionDenied).into())
+                }
+            },
+            |batch| {
+                assert_eq!(batch, [&paths[0], &paths[2]]);
+                Ok(vec![Some("/Trash/first".into()), None])
+            },
+        )
+        .unwrap();
+        assert_eq!(status, OpOutcome::Done);
+        assert_eq!(
+            completed,
+            [
+                (paths[1].clone(), None),
+                (paths[0].clone(), Some("/Trash/first".into())),
+                (paths[2].clone(), None)
+            ]
+        );
     }
 
     fn perform(op: FileOp) -> Undo {
