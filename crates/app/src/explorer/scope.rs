@@ -310,6 +310,8 @@ pub(super) struct PcQuery {
     serial: u64,
     task: Option<gpui::Task<()>>,
     count: Option<usize>,
+    system: bool,
+    failed: bool,
     watch: Option<gpui::Subscription>,
 }
 
@@ -319,6 +321,8 @@ impl PcQuery {
             serial: 0,
             task: None,
             count: None,
+            system: false,
+            failed: false,
             watch: None,
         }
     }
@@ -710,6 +714,8 @@ impl Explorer {
         let search = GlobalSearch::global(cx).and_then(|g| {
             let g = g.read(cx);
             self.pc_query.count = g.total_count();
+            self.pc_query.system = g.system;
+            self.pc_query.failed = false;
             if query.is_empty() || !g.enabled() {
                 None
             } else {
@@ -731,8 +737,11 @@ impl Explorer {
                 if this.pc_query.serial != serial || this.active_scope() != Scope::Computer {
                     return;
                 }
-                let results =
-                    this.without_gone(to_results(found, this.search.service.current_gen()));
+                this.pc_query.failed = found.is_err();
+                let results = this.without_gone(to_results(
+                    found.unwrap_or_default(),
+                    this.search.service.current_gen(),
+                ));
                 let results = this.arrange_results(results);
                 this.show_search_results(results);
                 cx.notify();
@@ -754,7 +763,7 @@ impl Explorer {
                 return;
             }
             let count = global.read(cx).total_count();
-            if count != this.pc_query.count {
+            if count != this.pc_query.count || global.read(cx).system != this.pc_query.system {
                 this.run_global(cx);
             }
             cx.notify();
@@ -835,6 +844,9 @@ impl Explorer {
                 .into_owned(),
                 Some(t!("search.syntax").into_owned()),
             ));
+        }
+        if self.pc_query.failed {
+            return Some(self.no_match_state(t!("search.system_failed").into_owned(), None, cx));
         }
         if self.shows_building_state(cx) {
             return Some(Self::empty_state(
@@ -1407,7 +1419,7 @@ impl Explorer {
 fn index_incomplete(cx: &App) -> bool {
     GlobalSearch::global(cx).is_some_and(|g| {
         let g = g.read(cx);
-        g.enabled() && g.status.count.is_none()
+        g.enabled() && !g.system && g.status.count.is_none()
     })
 }
 
@@ -1417,6 +1429,9 @@ fn index_status_text(cx: &App) -> Option<String> {
     let global = global.read(cx);
     if !global.enabled() {
         return None;
+    }
+    if global.system {
+        return Some(crate::global_search::PROVIDER.to_owned());
     }
     let status = global.status;
     let text = match (status.count, status.scanning) {
@@ -1458,7 +1473,7 @@ fn index_control_state(cx: &App) -> (Option<(bool, bool)>, bool) {
         return (None, false);
     };
     let g = global.read(cx);
-    if !g.enabled() {
+    if !g.enabled() || g.system {
         return (None, false);
     }
     let status = g.status;

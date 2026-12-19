@@ -18,17 +18,44 @@ use super::rows::{
 };
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
-use crate::settings::Settings;
+use crate::settings::{SearchProvider, Settings};
 use crate::theme;
 
+pub(super) fn provider_label(s: &Settings) -> Cow<'static, str> {
+    match s.search_provider() {
+        SearchProvider::System => Cow::Borrowed(crate::global_search::PROVIDER),
+        SearchProvider::Arke => t!("settings.arke_index"),
+        SearchProvider::Folders => t!("settings.folders_only"),
+    }
+}
+
 pub(super) fn global_search(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    let options = [
+        #[cfg(any(windows, target_os = "macos"))]
+        (
+            SearchProvider::System,
+            Cow::Borrowed(crate::global_search::PROVIDER),
+        ),
+        (SearchProvider::Arke, t!("settings.arke_index")),
+        (SearchProvider::Folders, t!("settings.folders_only")),
+    ];
+    let description = match p.s.search_provider() {
+        SearchProvider::Arke if cfg!(target_os = "macos") => Some(t!("settings.index_home")),
+        SearchProvider::Arke => Some(t!("settings.global_search_desc")),
+        SearchProvider::System => Some(t!("settings.system_catalog")),
+        SearchProvider::Folders => None,
+    };
     card(
         Icon::Search,
         t!("settings.global_search"),
-        Some(t!("settings.global_search_desc")),
-        switch("global-search", p.s.global_search, |st| {
-            st.global_search = !st.global_search;
-        }),
+        description,
+        choice(
+            "global-search",
+            &options,
+            p.s.search_provider(),
+            Settings::set_search_provider,
+            p.ui,
+        ),
     )
 }
 

@@ -211,6 +211,12 @@ const WINDOWS_ONLY: &[&str] = &[
 )]
 fn every_page_is_searched(cx: &mut TestAppContext) {
     let (_ws, cx) = settings_window(cx);
+    // Index-specific rows appear only with the Arke provider.
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx)
+            .update(cx, |s, cx| s.update(|st| st.global_search = true, cx));
+    });
+    cx.run_until_parked();
     let cases: &[(usize, &[&str])] = &[
         (
             0,
@@ -306,6 +312,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
                 "settings.global_search",
                 "settings.search_default",
                 "settings.skip_build_dirs",
+                #[cfg(any(windows, target_os = "linux"))]
                 "settings.service",
                 "settings.search_network_auto",
                 "settings.search_history",

@@ -423,6 +423,22 @@ scope.mac_prompt:
   it: "Digita un nome per cercare su questo Mac"
   pl: "Wpisz nazwę, aby przeszukać ten Mac"
   uk: "Введіть назву для пошуку на цьому Mac"
+search.system_failed:
+  en: "System search is unavailable"
+  zh-TW: "系統搜尋無法使用"
+  zh-CN: "系统搜索不可用"
+  de: "Systemsuche nicht verfügbar"
+  es: "Búsqueda del sistema no disponible"
+  pt-BR: "Pesquisa do sistema indisponível"
+  ja: "システム検索を利用できません"
+  ru: "Системный поиск недоступен"
+  fr: "Recherche système indisponible"
+  ko: "시스템 검색을 사용할 수 없습니다"
+  th: "การค้นหาของระบบไม่พร้อมใช้งาน"
+  vi: "Tìm kiếm hệ thống không khả dụng"
+  it: "Ricerca di sistema non disponibile"
+  pl: "Wyszukiwanie systemowe jest niedostępne"
+  uk: "Системний пошук недоступний"
 scope.computer:
   en: This PC
   zh-TW: 整台電腦

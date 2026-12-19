@@ -1,5 +1,5 @@
-//! Global search ("this PC" scope): the index is built only when enabled in settings (off by
-//! default).
+//! Global search uses the system catalog on macOS and Windows by default.
+//! The optional Arke index works as follows.
 //!
 //! - Indexes local fixed drives (no network or removable drives), stored at
 //!   `%LOCALAPPDATA%\Arke\index.bin`.
@@ -18,6 +18,9 @@
 //!   and are probed again when Arke regains focus. Full rewalks happen at most daily; otherwise the
 //!   watcher keeps them current. A share reached both through a mapped drive and as
 //!   `\\server\share` is indexed once.
+
+mod system;
+pub(crate) use system::PROVIDER;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -89,8 +92,8 @@ static NET_SERVICES: parking_lot::RwLock<Vec<Arc<IndexService>>> =
 
 /// The local drives' index service, for searches on background threads (see [`indexed_tree`]).
 /// Weak: turning global search off drops the service, and with it this.
-static LOCAL_SERVICE: parking_lot::RwLock<Weak<IndexService>> =
-    parking_lot::RwLock::new(Weak::new());
+static LOCAL_SERVICE: parking_lot::RwLock<(Weak<IndexService>, bool)> =
+    parking_lot::RwLock::new((Weak::new(), false));
 
 /// Everything below `dir` from the index of the drive or network location it is in, handed to
 /// `found` as found, so a search there doesn't walk all of it (#563); `None` when no current
@@ -102,7 +105,7 @@ pub(crate) fn indexed_tree(
     found: &mut ItemSink<'_>,
 ) -> Option<arke_core::index::IndexedTree> {
     let mut services = NET_SERVICES.read().clone();
-    services.extend(LOCAL_SERVICE.read().upgrade());
+    services.extend(LOCAL_SERVICE.read().0.upgrade());
     let mut handed = false;
     for service in services {
         let tree = service.items_under(dir, show_hidden, cancel, &mut |rel, entry| {
@@ -142,7 +145,8 @@ pub(crate) struct GlobalSearch {
     shell: Arc<dyn Shell>,
     roots: Roots,
     cache: Option<PathBuf>,
-    enabled: bool,
+    indexing: bool,
+    pub(crate) system: bool,
     service: Option<Arc<IndexService>>,
     pub(crate) status: IndexStatus,
     /// Whether the background service is installed (`None`: not asked yet, or a system without
@@ -198,7 +202,8 @@ impl GlobalSearch {
                 shell,
                 roots,
                 cache,
-                enabled: false,
+                indexing: false,
+                system: false,
                 service: None,
                 status: IndexStatus::default(),
                 service_installed: None,
@@ -246,7 +251,7 @@ impl GlobalSearch {
     }
 
     pub(crate) const fn enabled(&self) -> bool {
-        self.enabled
+        self.indexing || self.system
     }
 
     /// Turn on global search (writes the setting; `sync` then starts it).
@@ -257,6 +262,8 @@ impl GlobalSearch {
     fn sync(&mut self, cx: &mut Context<Self>) {
         let settings = &SettingsStore::global(cx).read(cx).settings;
         let want = settings.global_search;
+        let system = settings.search_provider() == crate::settings::SearchProvider::System
+            && matches!(self.roots, Roots::LocalDrives);
         let skip = settings.search_skip_build_dirs;
         // The history's use is read from other threads too (the integration API's `search`).
         crate::search_history::publish_used(settings.search_history);
@@ -295,7 +302,7 @@ impl GlobalSearch {
             self.skip_build_dirs = skip;
             (self.skipped_drives, self.excluded) = scope;
             self.net.clear();
-            if self.enabled {
+            if self.indexing && want {
                 self.service = None;
                 self.worker = None;
                 self.status = IndexStatus::default();
@@ -303,10 +310,11 @@ impl GlobalSearch {
             }
         }
         self.sync_net(&want_net, cx);
-        if want == self.enabled {
+        if want == self.indexing && system == self.system {
             return;
         }
-        self.enabled = want;
+        self.indexing = want;
+        self.system = system;
         // Off: dropping the service stops the walk and the watcher.
         self.service = None;
         self.worker = None;
@@ -425,7 +433,10 @@ impl GlobalSearch {
     /// them ([`indexed_tree`]). Called whenever one of them is started or dropped.
     fn publish_services(&self) {
         *NET_SERVICES.write() = self.net.iter().filter_map(|n| n.service.clone()).collect();
-        *LOCAL_SERVICE.write() = self.service.as_ref().map_or_default(Arc::downgrade);
+        *LOCAL_SERVICE.write() = (
+            self.service.as_ref().map_or_default(Arc::downgrade),
+            self.system,
+        );
     }
 
     /// Start indexing a network location. If not opened yet this session (NAS may be asleep), read
@@ -622,8 +633,11 @@ impl GlobalSearch {
         limit: usize,
         similar: bool,
         cx: &App,
-    ) -> Option<Task<Found>> {
-        let service = self.service.clone()?;
+    ) -> Option<Task<Result<Found, ()>>> {
+        let service = self.service.clone();
+        if service.is_none() && !self.system {
+            return None;
+        }
         let net: Vec<Arc<IndexService>> =
             self.net.iter().filter_map(|n| n.service.clone()).collect();
         let history = crate::search_history::SearchHistory::snapshot_for_search(cx);
@@ -634,6 +648,11 @@ impl GlobalSearch {
         let (tx, rx) = flume::bounded(1);
         let flag = Arc::clone(&cancel);
         crate::explorer::spawn_thread("global-search", move || {
+            let Some(service) = service else {
+                let result = system::search(&query, limit, &flag, &rank_signals(history));
+                let _ = tx.send(result.map_err(|_| ()));
+                return;
+            };
             if let Some(found) = query_indexes(
                 &Indexes {
                     local: &service,
@@ -645,12 +664,13 @@ impl GlobalSearch {
                 similar,
                 flag.as_ref(),
             ) {
-                let _ = tx.send(found);
+                let _ = tx.send(Ok(found));
             }
         });
+        let guard = CancelOnDrop(cancel);
         Some(cx.background_executor().spawn(async move {
-            let _cancel_on_drop = CancelOnDrop(cancel);
-            rx.recv_async().await.unwrap_or_default()
+            let _cancel_on_drop = guard;
+            rx.recv_async().await.unwrap_or(Err(()))
         }))
     }
 
@@ -704,7 +724,7 @@ impl GlobalSearch {
             let ok = rx.recv_async().await.unwrap_or(false);
             let _ = this.update(cx, |this, cx| {
                 this.service_busy = false;
-                if ok && this.enabled {
+                if ok && this.indexing {
                     // Restart: query the service and choose journal or watcher.
                     this.service = None;
                     this.worker = None;
@@ -864,6 +884,7 @@ pub(crate) enum NotSearchable {
     Off,
     /// The first index is still being built.
     Building,
+    System,
     /// Stopped by the caller.
     Cancelled,
 }
@@ -874,6 +895,7 @@ impl NotSearchable {
         match self {
             Self::Off => "the computer index is off",
             Self::Building => "the computer index is still being built",
+            Self::System => "system search is unavailable",
             Self::Cancelled => "the search was stopped",
         }
     }
@@ -888,7 +910,21 @@ pub(crate) fn search_published(
     limit: usize,
     cancel: &AtomicBool,
 ) -> Result<Vec<IndexHit>, NotSearchable> {
-    let local = LOCAL_SERVICE.read().upgrade().ok_or(NotSearchable::Off)?;
+    let (local, system) = LOCAL_SERVICE.read().clone();
+    if system {
+        let q = iq::without_content(query);
+        if q.trim().is_empty() {
+            return Ok(Vec::new());
+        }
+        return system::search(
+            q.trim(),
+            limit,
+            cancel,
+            &rank_signals(crate::search_history::published_for_search()),
+        )
+        .map(|found| found.exact);
+    }
+    let local = local.upgrade().ok_or(NotSearchable::Off)?;
     if local.status().count.is_none() {
         return Err(NotSearchable::Building);
     }
@@ -1111,6 +1147,11 @@ pub(crate) fn toggle_local_exclusion(path: PathBuf, cx: &mut App) {
 /// drives and extra letters for an already listed volume are left out. Call from a background
 /// thread.
 pub(crate) fn local_drives(shell: &dyn Shell) -> Vec<PathBuf> {
+    // macOS exposes only "/" as a drive. Walking it would descend into mounted
+    // shares and the duplicate Data volume under /System.
+    if cfg!(target_os = "macos") {
+        return vec![arke_platform::paths::home()];
+    }
     let roots = shell
         .load_places()
         .into_iter()

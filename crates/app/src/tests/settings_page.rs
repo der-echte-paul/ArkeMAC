@@ -433,8 +433,12 @@ fn search_settings_need_search_this_pc(cx: &mut TestAppContext) {
         cx.simulate_click(bounds.center(), gpui::Modifiers::none());
         cx.run_until_parked();
     };
-    click_switch(cx);
-    assert!(!skip_build(cx), "covered while whole-PC search is off");
+    if cfg!(any(windows, target_os = "macos")) {
+        assert!(cx.debug_bounds("search-skip-build").is_none());
+    } else {
+        click_switch(cx);
+        assert!(!skip_build(cx), "covered while whole-PC search is off");
+    }
 
     cx.update(|_, cx| {
         SettingsStore::global(cx).update(cx, |s, cx| s.update(|st| st.global_search = true, cx));
@@ -446,6 +450,7 @@ fn search_settings_need_search_this_pc(cx: &mut TestAppContext) {
 
 /// Settings › Search with whole-PC search off: the dimmed sections ignore clicks, but the wheel
 /// over them still scrolls the page.
+#[cfg(not(any(windows, target_os = "macos")))]
 #[gpui::test]
 fn the_wheel_over_dimmed_settings_scrolls_the_page(cx: &mut TestAppContext) {
     use gpui::{ScrollDelta, ScrollEvent, point, px};

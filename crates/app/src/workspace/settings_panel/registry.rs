@@ -1209,8 +1209,12 @@ pub(super) static ROWS: &[Row] = &[
         "settings.global_search",
         search_page::global_search,
     )
-    .words(&["index", "this pc"])
-    .holds(on_off!(global_search)),
+    .words(&["index", "this pc", "spotlight", "windows search", "arke"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.search_provider() != d.search_provider(),
+        copy: |to, from| to.set_search_provider(from.search_provider()),
+        words: search_page::provider_label,
+    })),
     Row::new(
         (P::Search, G::SearchTop, 20),
         "search-default",
@@ -1226,6 +1230,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.index_status",
         search_page::index_status,
     )
+    .when(|p| p.s.global_search || !cfg!(any(windows, target_os = "macos")))
     .words(&["items", "busy", "changes", "folders", "exclude", "hot"]),
     Row::new(
         (P::Search, G::Index, 10),
@@ -1233,6 +1238,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.skip_build_dirs",
         search_page::skip_build,
     )
+    .when(|p| p.s.global_search || !cfg!(any(windows, target_os = "macos")))
     .words(&["node_modules", "target"])
     .holds(on_off!(search_skip_build_dirs)),
     Row::new(
@@ -1242,7 +1248,7 @@ pub(super) static ROWS: &[Row] = &[
         search_page::service,
     )
     // Windows: a service reading the NTFS journal; Linux: one following the disks with fanotify.
-    .when(|_| cfg!(windows) || cfg!(target_os = "linux"))
+    .when(|p| (p.s.global_search && cfg!(windows)) || cfg!(target_os = "linux"))
     .words(&["live updates", "usn", "fanotify"]),
     Row::new(
         (P::Search, G::Scope, 10),
@@ -1250,6 +1256,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.search_scope",
         search_page::drives,
     )
+    .when(|p| p.s.global_search || !cfg!(any(windows, target_os = "macos")))
     .words(&["exclude", "drives"])
     .holds(Holds::UserData),
     Row::new(
@@ -1258,6 +1265,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.search_network_auto",
         search_page::network_auto,
     )
+    .when(|p| p.s.global_search || !cfg!(any(windows, target_os = "macos")))
     .holds(on_off!(search_network_auto)),
     Row::new(
         (P::Search, G::Network, 20),
@@ -1265,6 +1273,7 @@ pub(super) static ROWS: &[Row] = &[
         "settings.search_network",
         search_page::network_places,
     )
+    .when(|p| p.s.global_search || !cfg!(any(windows, target_os = "macos")))
     .holds(Holds::UserData),
     Row::new(
         (P::Search, G::Ranking, 10),

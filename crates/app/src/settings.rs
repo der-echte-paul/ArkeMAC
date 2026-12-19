@@ -849,6 +849,30 @@ pub(crate) struct ColumnViewWidths {
     pub(crate) other: serde_json::Map<String, serde_json::Value>,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum SearchProvider {
+    System,
+    Arke,
+    Folders,
+}
+
+impl Settings {
+    pub(crate) fn search_provider(&self) -> SearchProvider {
+        if self.global_search {
+            SearchProvider::Arke
+        } else if self.system_search && cfg!(any(windows, target_os = "macos")) {
+            SearchProvider::System
+        } else {
+            SearchProvider::Folders
+        }
+    }
+
+    pub(crate) fn set_search_provider(&mut self, provider: SearchProvider) {
+        self.global_search = provider == SearchProvider::Arke;
+        self.system_search = provider == SearchProvider::System;
+    }
+}
+
 /// Where folders sort.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1017,8 +1041,10 @@ pub(crate) struct Settings {
     pub(crate) external_preview_switch: String,
     /// Where the search box searches when Ctrl+F opens it (#513).
     pub(crate) search_default: crate::explorer::scope::Scope,
-    /// Ctrl+T searches the whole PC. Needs an index, off by default.
+    /// Keep the existing opt-in for building an Arke index.
     pub(crate) global_search: bool,
+    /// Use the OS catalog when the Arke index is off.
+    pub(crate) system_search: bool,
     /// Global search skips build and package cache folders (`node_modules`, Rust `target`, ...).
     pub(crate) search_skip_build_dirs: bool,
     /// Remember opened files and visited folders to rank "This PC" results
@@ -1392,6 +1418,7 @@ impl Default for Settings {
             external_preview_switch: String::new(),
             search_default: crate::explorer::scope::Scope::default(),
             global_search: false,
+            system_search: cfg!(any(windows, target_os = "macos")),
             search_network: Vec::new(),
             search_network_auto: true,
             search_network_excluded: Vec::new(),
