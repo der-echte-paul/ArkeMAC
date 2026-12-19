@@ -3,7 +3,7 @@
 use crate::popup::{InFront, Monitor, ScreenRect};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSScreen, NSWindow, NSWindowStyleMask};
+use objc2_app_kit::{NSApplication, NSPanel, NSScreen, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 fn window(number: isize) -> Option<Retained<NSWindow>> {
@@ -49,6 +49,12 @@ pub(crate) fn move_popup(number: isize, rect: ScreenRect) {
     if window.styleMask().contains(NSWindowStyleMask::Titled) {
         window.setStyleMask(NSWindowStyleMask::NonactivatingPanel);
         window.setHasShadow(false);
+        // NonactivatingPanel alone still lets a click make the panel key.
+        // Keep keyboard focus in the owner so its activation observer does
+        // not dismiss the menu between mouse-down and mouse-up.
+        if let Some(panel) = window.downcast_ref::<NSPanel>() {
+            panel.setBecomesKeyOnlyIfNeeded(true);
+        }
     }
     let frame = screen.frame();
     let pt = |v: i32| f64::from(v) / screen.backingScaleFactor();
