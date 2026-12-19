@@ -46,6 +46,20 @@ impl Wildcard {
         Self { toks }
     }
 
+    /// Longest literal substring that a catalog can use to narrow the candidates.
+    pub fn literal_fragment(&self) -> String {
+        self.toks
+            .split(|tok| !matches!(tok, Tok::Lit(_)))
+            .max_by_key(|s| s.len())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|tok| match tok {
+                Tok::Lit(c) => Some(*c),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// Whether the whole of `name` matches.
     pub fn is_match(&self, name: &str) -> bool {
         let toks = &self.toks;

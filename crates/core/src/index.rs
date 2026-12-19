@@ -362,6 +362,45 @@ pub struct IndexHit {
     attrs: u8,
 }
 
+/// Apply Arke's name matching, highlights and filters to system catalog results.
+pub fn catalog_hits(
+    query: &crate::index_query::Query,
+    paths: impl IntoIterator<Item = std::path::PathBuf>,
+) -> Vec<IndexHit> {
+    use crate::{Fs, RealFs};
+    let mut matcher = PathMatcher::new(query);
+    paths
+        .into_iter()
+        .filter_map(|path| {
+            let (score, highlights) = match &mut matcher {
+                Some(m) => m.matches(&path)?,
+                None => (0, Vec::new()),
+            };
+            let item = RealFs.stat(&path).ok()?;
+            let modified = item
+                .modified
+                .and_then(|m| m.duration_since(SystemTime::UNIX_EPOCH).ok())
+                .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
+            if item.concealed(false)
+                || !query.accepts(&item.name, item.is_dir_like(), item.size, modified)
+            {
+                return None;
+            }
+            let mut hit = IndexHit::new(
+                path,
+                item.is_dir_like(),
+                item.size,
+                item.modified,
+                highlights,
+                score,
+            );
+            hit.attrs = attr_byte(item.attributes);
+            hit.cloud = item.is_cloud_placeholder();
+            Some(hit)
+        })
+        .collect()
+}
+
 impl IndexHit {
     /// Match score (higher is better), used to sort when merging results from several indexes.
     pub const fn score(&self) -> u32 {
