@@ -504,6 +504,7 @@ fn mac_permissions_page_and_search(cx: &mut TestAppContext) {
     let (_ws, cx) = settings_window(cx);
     settings_category(cx, &t!("col.permissions"));
     for id in [
+        "check-all",
         "check-desktop",
         "check-documents",
         "check-downloads",
@@ -522,4 +523,21 @@ fn mac_permissions_page_and_search(cx: &mut TestAppContext) {
             .any(|(page, _)| PAGES[*page] == "col.permissions"),
         "{found:?}"
     );
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_permissions_check_all_then_one(cx: &mut TestAppContext) {
+    let (ws, cx) = settings_window(cx);
+    settings_category(cx, &t!("col.permissions"));
+    let checks = |cx: &mut VisualTestContext| {
+        read_settings(&ws, cx, |panel, _| panel.checked_folders_for_test.clone()).unwrap()
+    };
+    assert!(checks(cx).is_empty());
+    click_drawn(cx, "check-all");
+    cx.run_until_parked();
+    assert_eq!(checks(cx), [0, 1, 2, 3, 4, 5]);
+    click_drawn(cx, "check-downloads");
+    cx.run_until_parked();
+    assert_eq!(checks(cx), [0, 1, 2, 3, 4, 5, 2]);
 }

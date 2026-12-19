@@ -179,6 +179,8 @@ pub(crate) struct SettingsPanel {
     category: usize,
     #[cfg(target_os = "macos")]
     checking_folder: Option<usize>,
+    #[cfg(all(test, target_os = "macos"))]
+    pub(crate) checked_folders_for_test: Vec<usize>,
     /// Redraws the Search page now and then while it is open, so the index status follows the
     /// index (`search_page::index_status`). Dropped when another category is shown.
     index_watch: Option<gpui::Task<()>>,
@@ -914,6 +916,8 @@ impl SettingsPanel {
             category: 0,
             #[cfg(target_os = "macos")]
             checking_folder: None,
+            #[cfg(all(test, target_os = "macos"))]
+            checked_folders_for_test: Vec::new(),
             index_watch: None,
             hot_shown: RefCell::default(),
             exclude_box: exclude_box::ExcludeBox::new(window, cx),
