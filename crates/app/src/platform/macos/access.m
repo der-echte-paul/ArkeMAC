@@ -45,7 +45,7 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
     NSArray *names = de ? @[@"Schreibtisch", @"Dokumente", @"Downloads", @"Bilder", @"Musik", @"Filme"]
                         : @[@"Desktop", @"Documents", @"Downloads", @"Pictures", @"Music", @"Movies"];
     NSArray *symbols = @[@"desktopcomputer", @"doc", @"arrow.down.circle", @"photo", @"music.note", @"film"];
-    for (NSInteger i = 0; i < names.count; i++) {
+    for (NSUInteger i = 0; i < names.count; i++) {
         CGFloat y = 330 - 42 * i;
         NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(24, y + 34, 500, 1)];
         line.boxType = NSBoxSeparator;

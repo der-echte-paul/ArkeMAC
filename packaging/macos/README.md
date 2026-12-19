@@ -30,3 +30,17 @@ notarization. The image contains the architecture built on this Mac.
 
 This writes a development build to `dist/Arke.app`. Set `ARKE_BUILD_PROFILE` to
 `dev`, `release-fast` or `release` to choose a profile for either script.
+
+## Folder access
+
+The first interactive launch offers an optional folder access assistant.
+Reopen it from **Settings → General → Folder access**. Each Check button
+tries to read just that directory. macOS can prompt for permission. Closing
+the window skips the remaining checks. The assistant remembers only that it
+has been shown. Results are snapshots, and reopening starts with unchecked
+rows. Use **System Settings → Privacy & Security → Files and Folders** to
+change grants. Checking Pictures does not request access to the Photos library.
+
+The file list skips automatic recursive size calculations for common private
+folders and their ancestors. Selecting a preview, opening a folder, restoring
+a tab or explicitly requesting properties can still require access.
