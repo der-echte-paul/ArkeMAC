@@ -41,7 +41,7 @@ mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
 #[cfg(target_os = "macos")]
-pub(crate) use macos::native::preview as native_preview;
+pub(crate) use macos::{defer_probe, native::preview as native_preview};
 #[cfg(not(windows))]
 #[cfg_attr(
     target_os = "linux",

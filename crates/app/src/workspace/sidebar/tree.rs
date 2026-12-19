@@ -1080,6 +1080,11 @@ fn marked_in_tree(here: &Path) -> Cow<'_, Path> {
 
 /// Whether `dir` has at least one subfolder the file list would show. Stops at the first one.
 fn has_subfolder(fs: &dyn arke_core::Fs, dir: &Path, hiding: Hiding) -> bool {
+    // Keep an expansion arrow until the user actually opens the folder.
+    #[cfg(target_os = "macos")]
+    if crate::platform::defer_probe(dir) {
+        return true;
+    }
     fs.read_dir(dir).is_ok_and(|iter| {
         iter.filter_map(Result::ok)
             .any(|e| e.is_dir_like() && !hiding.conceals(&e))

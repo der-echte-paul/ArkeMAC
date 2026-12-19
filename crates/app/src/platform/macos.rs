@@ -61,3 +61,77 @@ pub(super) fn open(path: &Path, select: bool) -> Result<(), ShellError> {
 pub(super) mod clipboard;
 pub(super) mod file_ops;
 pub(super) mod native;
+
+/// Listing a parent is not consent to enumerate its protected children. Keep
+/// this lexical: even resolving a symlink can contact an unmounted volume.
+pub(crate) fn defer_probe(path: &Path) -> bool {
+    defer_probe_in(path, &crate::platform::paths::home())
+}
+
+fn defer_probe_in(path: &Path, home: &Path) -> bool {
+    if home.starts_with(path)
+        || path.starts_with("/System")
+        || path.starts_with("/Library")
+        || path.starts_with("/private")
+        || path == Path::new("/Volumes")
+        || path.parent() == Some(Path::new("/Volumes"))
+    {
+        return true;
+    }
+    let Ok(relative) = path.strip_prefix(home) else {
+        return false;
+    };
+    let Some(name) = relative.iter().next().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    // Once the user opens a folder, ordinary subfolders can be sized again.
+    if relative.components().count() > 1 {
+        return name.eq_ignore_ascii_case("Library");
+    }
+    [
+        "Desktop",
+        "Documents",
+        "Downloads",
+        "Pictures",
+        "Music",
+        "Movies",
+        "Library",
+        ".Trash",
+    ]
+    .iter()
+    .any(|folder| name.eq_ignore_ascii_case(folder))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mac_background_probes_leave_private_folders_alone() {
+        let home = Path::new("/Users/test");
+        for path in [
+            "/",
+            "/Users",
+            "/Users/test",
+            "/Users/test/Desktop",
+            "/Users/test/documents",
+            "/Users/test/Downloads",
+            "/Users/test/Pictures",
+            "/Users/test/Music",
+            "/Users/test/Movies",
+            "/Users/test/Library/Mail",
+            "/Volumes/Backup",
+            "/System/Volumes/Data",
+        ] {
+            assert!(defer_probe_in(Path::new(path), home), "{path}");
+        }
+        for path in [
+            "/Users/test/Downloads/project",
+            "/Users/test/dev",
+            "/Users/test/Downloads-old",
+            "/Users/test/dev/Desktop",
+        ] {
+            assert!(!defer_probe_in(Path::new(path), home), "{path}");
+        }
+    }
+}

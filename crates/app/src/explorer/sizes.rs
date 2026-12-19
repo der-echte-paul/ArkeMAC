@@ -943,6 +943,12 @@ impl Explorer {
                     worker.send(name, Some(bytes));
                     continue;
                 }
+                #[cfg(target_os = "macos")]
+                if crate::platform::defer_probe(&full) {
+                    worker.current = None;
+                    worker.send(name, None);
+                    continue;
+                }
                 let Some(slot) = shared.walk_slot(cancel) else {
                     worker.finish();
                     return;

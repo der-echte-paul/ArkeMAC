@@ -33,7 +33,13 @@ impl PreviewPane {
     /// The folder's contents arrived: starts working out its size, or with "Calculate folder
     /// sizes" off, looks for one already known.
     pub(super) fn start_folder_total(&mut self, cx: &mut gpui::Context<Self>) {
-        if enabled(cx) {
+        let automatic = enabled(cx);
+        #[cfg(target_os = "macos")]
+        let automatic = automatic
+            && self
+                .folder_preview()
+                .is_some_and(|p| !crate::platform::defer_probe(&p.path));
+        if automatic {
             self.walk_folder_total(cx);
             return;
         }
