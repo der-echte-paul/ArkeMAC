@@ -59,7 +59,16 @@ impl Workspace {
     /// Settings while the sidebar's column isn't drawn ([`Self::window_lead`]), as a folder
     /// tab's title row has them.
     pub(super) fn page_lead(cx: &mut Context<Self>) -> Option<AnyElement> {
-        theme::sidebar_gone().then(|| Self::window_lead(cx))
+        if theme::sidebar_gone() {
+            Some(Self::window_lead(cx))
+        } else {
+            (crate::brand::title_inset() > gpui::Pixels::ZERO).then(|| {
+                div()
+                    .flex_none()
+                    .w(crate::brand::title_inset())
+                    .into_any_element()
+            })
+        }
     }
 
     /// The middle of a page's own title row (the tabs not in the title bar): the page's `name`
@@ -190,7 +199,11 @@ impl Workspace {
             .update(cx, |e, cx| e.render_title_ops(window, cx));
         // The window buttons and the space after them, which the bands above and below the
         // controls leave alone (maximized, the buttons reach up to the screen edge).
-        let caption_w = theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8() * 2.;
+        let caption_w = if cfg!(target_os = "macos") {
+            gpui::Pixels::ZERO
+        } else {
+            theme::h_ctl() * 3. + theme::s_2() * 2. + theme::s_8() * 2.
+        };
         div()
             .id("title-row")
             .debug_selector(|| "title-row".to_owned())
@@ -204,7 +217,7 @@ impl Workspace {
             // Dropping a tab on the row past the tabs moves it to the end, as on the strip.
             .on_drop(cx.listener(Self::drop_tab_at_end))
             // Without the sidebar's column, what its top row had first: the mark and Settings.
-            .when(theme::sidebar_gone(), |d| d.child(Self::window_lead(cx)))
+            .children(Self::page_lead(cx))
             .child(drag_area("title-start", cx).flex_none().w(theme::s_8()).h_full())
             .when(fold.workspaces, |d| {
                 d.child(Self::workspaces_button(cx.entity().downgrade()))
@@ -282,8 +295,8 @@ impl Workspace {
             .items_center()
             .gap(theme::s_4())
             // After the window's gap before the paper (`theme::sidebar_width`).
-            .pl(theme::s_8())
-            .child(crate::brand::sidebar_mark())
+            .pl(theme::s_8().max(crate::brand::title_inset()))
+            .when(!cfg!(target_os = "macos"), |d| d.child(crate::brand::sidebar_mark()))
             .child(
                 crate::components::IconButton::new(
                     "title-settings",

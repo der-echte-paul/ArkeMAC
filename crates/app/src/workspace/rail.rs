@@ -533,7 +533,7 @@ impl Sidebar {
         // Nothing left in the row but the mark (every button hidden or in the panes' bars): it
         // isn't drawn, so no empty strip stays above the sections (#937). The window is still
         // moved by the panes' bars.
-        if buttons.is_empty() && toggle.is_none() {
+        if !cfg!(target_os = "macos") && buttons.is_empty() && toggle.is_none() {
             return None;
         }
         Some(
@@ -552,8 +552,9 @@ impl Sidebar {
                         .h_full()
                         .flex()
                         .items_center()
-                        .pl(theme::s_12())
-                        .child(crate::brand::sidebar_mark()),
+                        .flex_none()
+                        .when(cfg!(target_os = "macos"), |d| d.w(crate::brand::traffic_light_width()))
+                        .when(!cfg!(target_os = "macos"), |d| d.pl(theme::s_12()).child(crate::brand::sidebar_mark())),
                 )
                 .children(buttons)
                 .child(
@@ -573,7 +574,12 @@ impl Sidebar {
         use crate::layout::Item;
         let mark = theme::s_4() + theme::icon() + theme::s_8() + theme::s_2();
         let toggle = theme::s_2() + theme::h_ctl() + theme::s_8();
-        let room = theme::sidebar_full_width() - theme::s_12() - mark - toggle;
+        let lead = if cfg!(target_os = "macos") {
+            crate::brand::traffic_light_width() + theme::s_2()
+        } else {
+            theme::s_12() + mark
+        };
+        let room = theme::sidebar_full_width() - lead - toggle;
         let button = theme::h_ctl() + theme::s_2();
         for item in [Item::EditLayout, Item::Refresh, Item::Forward] {
             if button * here.len() as f32 <= room {
@@ -736,6 +742,8 @@ impl Sidebar {
                     this.open_sidebar_menu(e.position, menu.clone(), cx);
                 }),
             )
+            // A collapsed rail is narrower than the native window controls.
+            .when(cfg!(target_os = "macos"), |d| d.pt(theme::h_bar()))
             // The toggle sits where the title row is; hidden (#948), the row goes with it, and
             // Ctrl+B or resting the pointer at the window's edge expands the sidebar.
             .when(marks::on() || !toggle_hidden, |d| {

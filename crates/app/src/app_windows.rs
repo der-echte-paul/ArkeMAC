@@ -473,6 +473,11 @@ fn open_workspace_window(
             titlebar: Some(TitlebarOptions {
                 title: Some("Arke".into()),
                 appears_transparent: true,
+                #[cfg(target_os = "macos")]
+                traffic_light_position: Some(gpui::point(
+                    gpui::px(14.),
+                    theme::h_bar() / 2. - gpui::px(7.),
+                )),
                 ..Default::default()
             }),
             window_decorations: Some(crate::chrome::DECORATIONS),

@@ -1586,6 +1586,7 @@ impl Workspace {
             .as_ref()
             .filter(|p| self.shows(&p.owner))?;
         let top_bar = div()
+            .pl(crate::brand::title_inset())
             .h(theme::h_bar())
             .flex_none()
             .flex()

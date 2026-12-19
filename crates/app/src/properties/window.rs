@@ -57,6 +57,11 @@ pub(crate) fn open(
             titlebar: Some(TitlebarOptions {
                 title: Some(title.into()),
                 appears_transparent: true,
+                #[cfg(target_os = "macos")]
+                traffic_light_position: Some(gpui::point(
+                    gpui::px(14.),
+                    gpui::px(super::EST_TITLE) / 2. - gpui::px(7.),
+                )),
                 ..Default::default()
             }),
             window_decorations: Some(crate::chrome::DECORATIONS),

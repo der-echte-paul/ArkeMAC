@@ -312,6 +312,7 @@ impl Properties {
         div()
             .flex_none()
             .h(px(EST_TITLE))
+            .pl(crate::brand::traffic_light_width())
             .flex()
             .items_center()
             .child(

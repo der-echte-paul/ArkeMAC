@@ -289,15 +289,15 @@ impl Workspace {
             let row = view.update(cx, |e, cx| e.render_title_row(&title, window, cx));
             // Without the sidebar's column (`theme::sidebar_gone`), the row starts with what its
             // top row had: the mark and Settings.
-            if !theme::sidebar_gone() {
+            let Some(lead) = Self::page_lead(cx) else {
                 return Some(row);
-            }
+            };
             Some(
                 div()
                     .flex()
                     .flex_none()
                     .items_center()
-                    .child(Self::window_lead(cx))
+                    .child(lead)
                     .child(div().flex_1().min_w_0().child(row))
                     .into_any_element(),
             )

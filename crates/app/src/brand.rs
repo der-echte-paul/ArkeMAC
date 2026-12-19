@@ -18,6 +18,17 @@ fn png(bytes: &'static [u8]) -> Arc<Image> {
     Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()))
 }
 
+/// AppKit positions its three window buttons in points, independently of
+/// Arke's UI scale. Keep the first toolbar control past the green button.
+pub(crate) fn traffic_light_width() -> gpui::Pixels {
+    gpui::px(if cfg!(target_os = "macos") { 86. } else { 0. })
+}
+
+/// Space still needed when the sidebar is collapsed or hidden.
+pub(crate) fn title_inset() -> gpui::Pixels {
+    (traffic_light_width() - theme::sidebar_width()).max(gpui::Pixels::ZERO)
+}
+
 /// Sidebar mark: 16 px, centered on the sidebar's icon column (the Home row and the tree icons
 /// below it), with a little more room before the back button than between the nav buttons.
 pub(crate) fn sidebar_mark() -> impl IntoElement {

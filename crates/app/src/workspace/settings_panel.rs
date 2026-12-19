@@ -1226,6 +1226,7 @@ impl SettingsPanel {
             .items_center()
             .gap(theme::s_2())
             .pr(theme::s_8())
+            .when(!theme::sidebar_gone(), |d| d.pl(crate::brand::title_inset()))
             // Without the sidebar's column, what its top row had, as on the other pages.
             .when(theme::sidebar_gone(), |d| {
                 d.child(Workspace::window_lead_of(self.workspace.clone(), cx))
