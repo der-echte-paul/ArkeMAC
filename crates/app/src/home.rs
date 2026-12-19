@@ -546,7 +546,9 @@ impl FilterPage for HomePage {
     }
 
     fn search_placeholder(&self, _: &App) -> SharedString {
-        t!("filter.computer_placeholder").into_owned().into()
+        t!(crate::explorer::scope::COMPUTER_PLACEHOLDER)
+            .into_owned()
+            .into()
     }
 
     fn search_box(&self) -> Option<Entity<SearchBox>> {

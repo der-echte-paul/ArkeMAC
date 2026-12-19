@@ -187,7 +187,7 @@ fn ctrl_f_on_home_searches_this_pc(cx: &mut TestAppContext) {
         cx.run_until_parked();
         assert_eq!(shown_page(cx), home);
         assert!(
-            in_page_box(cx, &t!("filter.computer_placeholder")),
+            in_page_box(cx, &t!(crate::explorer::scope::COMPUTER_PLACEHOLDER)),
             "Ctrl+F is in Home's box, which names this PC"
         );
 
@@ -235,7 +235,7 @@ fn ctrl_f_elsewhere_is_unchanged(cx: &mut TestAppContext) {
     assert!(super::search::in_search_box(cx));
     screen::connect(cx);
     let page_boxes = [
-        t!("filter.computer_placeholder").into_owned(),
+        t!(crate::explorer::scope::COMPUTER_PLACEHOLDER).into_owned(),
         format!("{} (Ctrl+F)", t!("recycle.search_placeholder")),
     ];
     assert!(

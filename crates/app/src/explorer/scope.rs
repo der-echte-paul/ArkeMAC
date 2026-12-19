@@ -225,6 +225,12 @@ pub(crate) enum Scope {
     Computer,
 }
 
+pub(crate) const COMPUTER_PLACEHOLDER: &str = if cfg!(target_os = "macos") {
+    "scope.search_mac"
+} else {
+    "filter.computer_placeholder"
+};
+
 impl Scope {
     const ALL: [Self; 3] = [Self::Here, Self::Subfolders, Self::Computer];
 
@@ -232,7 +238,13 @@ impl Scope {
         match self {
             Self::Here => t!("scope.here"),
             Self::Subfolders => t!("scope.subfolders"),
-            Self::Computer => t!("scope.computer"),
+            Self::Computer => {
+                if cfg!(target_os = "macos") {
+                    t!("scope.mac")
+                } else {
+                    t!("scope.computer")
+                }
+            }
         }
     }
 
@@ -815,7 +827,12 @@ impl Explorer {
                     .size(theme::icon_empty())
                     .text_color(theme::text_subtle())
                     .into_any_element(),
-                t!("scope.computer_prompt").into_owned(),
+                (if cfg!(target_os = "macos") {
+                    t!("scope.mac_prompt")
+                } else {
+                    t!("scope.computer_prompt")
+                })
+                .into_owned(),
                 Some(t!("search.syntax").into_owned()),
             ));
         }
@@ -891,13 +908,21 @@ impl Explorer {
                 (
                     Scope::Computer,
                     "widen-computer",
-                    t!("scope.widen_computer"),
+                    if cfg!(target_os = "macos") {
+                        t!("scope.search_mac")
+                    } else {
+                        t!("scope.widen_computer")
+                    },
                 ),
             ],
             Scope::Subfolders => &[(
                 Scope::Computer,
                 "widen-computer",
-                t!("scope.widen_computer"),
+                if cfg!(target_os = "macos") {
+                    t!("scope.search_mac")
+                } else {
+                    t!("scope.widen_computer")
+                },
             )],
             // Content search needs the files themselves: offer the scopes that read them.
             Scope::Computer if iq::has_content_term(&self.query) => &[
@@ -1011,7 +1036,7 @@ impl Explorer {
             (Scope::Subfolders, Some(name)) => {
                 t!("filter.search_in_placeholder", name = name, locale = locale)
             }
-            (Scope::Computer, _) => t!("filter.computer_placeholder", locale = locale),
+            (Scope::Computer, _) => t!(COMPUTER_PLACEHOLDER, locale = locale),
         }
         .into_owned()
     }

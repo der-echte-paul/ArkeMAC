@@ -217,7 +217,7 @@ pub(super) fn section_id(section: SidebarSection) -> (&'static str, SharedString
         SidebarSection::Home => ("open-home", t!("home.title")),
         // Kept from when the heading only labelled the pinned list.
         SidebarSection::Favorites => ("pin-list-label", t!("sidebar.favorites")),
-        SidebarSection::ThisPc => ("this-pc-header", t!("sidebar.this_pc")),
+        SidebarSection::ThisPc => ("this-pc-header", crate::layout::Item::ThisPc.name()),
         SidebarSection::Network => ("network-header", t!("sidebar.network")),
         // The Shelf's row, not a heading; the name is what the menu of the empty space lists.
         SidebarSection::Shelf => ("shelf-row", t!("shelf.title")),

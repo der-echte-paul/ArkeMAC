@@ -400,7 +400,11 @@ mod tests {
         assert_eq!(
             labels(&item_rows(Item::ThisPc, &sections)),
             [
-                t!("layout.hide_item", name = t!("sidebar.this_pc")).into_owned(),
+                t!(
+                    "layout.hide_item",
+                    name = crate::layout::Item::ThisPc.name()
+                )
+                .into_owned(),
                 t!("layout.move_up").into_owned()
             ]
         );

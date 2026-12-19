@@ -326,7 +326,13 @@ impl Item {
             Self::Favorites => t!("sidebar.favorites"),
             Self::RecycleBin => t!("recycle.title"),
             Self::Shelf => t!("shelf.title"),
-            Self::ThisPc => t!("sidebar.this_pc"),
+            Self::ThisPc => {
+                if cfg!(target_os = "macos") {
+                    t!("scope.mac")
+                } else {
+                    t!("sidebar.this_pc")
+                }
+            }
             Self::Network => t!("sidebar.network"),
             Self::Tabs => t!("sidebar.tabs"),
         }

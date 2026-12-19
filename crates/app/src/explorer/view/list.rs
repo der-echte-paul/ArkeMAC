@@ -289,7 +289,7 @@ impl Explorer {
     fn list_a11y_label(&self) -> String {
         if self.search.mode {
             return if self.scope() == super::super::scope::Scope::Computer {
-                t!("filter.computer_placeholder").into_owned()
+                t!(crate::explorer::scope::COMPUTER_PLACEHOLDER).into_owned()
             } else {
                 self.search_in_name().map_or_else(
                     || t!("filter.search_placeholder").into_owned(),

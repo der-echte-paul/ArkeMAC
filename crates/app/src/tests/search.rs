@@ -11,7 +11,7 @@ fn is_search_box_name(name: &str) -> bool {
     let plain = [
         format!("{}{FIND_KEY}", t!("filter.placeholder")),
         t!("filter.search_placeholder").into_owned(),
-        t!("filter.computer_placeholder").into_owned(),
+        t!(crate::explorer::scope::COMPUTER_PLACEHOLDER).into_owned(),
     ];
     if plain.iter().any(|message| message == name) {
         return true;
