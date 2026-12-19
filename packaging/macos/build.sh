@@ -7,12 +7,18 @@ if ! command -v cargo >/dev/null && command -v brew >/dev/null; then
 fi
 export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$(awk -F'"' '/^channel = / {print $2}' rust-toolchain.toml)}"
 export CARGO_PROFILE_DEV_DEBUG=0
-ARKE_UNPORTED=1 cargo build --locked --bin arke
+profile=${ARKE_BUILD_PROFILE:-dev}
+case "$profile" in
+    dev) output=debug ;;
+    release|release-fast) output=$profile ;;
+    *) echo "Unknown Arke build profile: $profile" >&2; exit 2 ;;
+esac
+ARKE_UNPORTED=1 cargo build --locked --profile "$profile" --bin arke
 version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
-app=dist/Arke.app
+app="${ARKE_APP_DIR:-dist}/Arke.app"
 icons=target/Arke.iconset
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
-cp "${CARGO_TARGET_DIR:-target}/debug/arke" "$app/Contents/MacOS/arke.new"
+cp "${CARGO_TARGET_DIR:-target}/$output/arke" "$app/Contents/MacOS/arke.new"
 mv -f "$app/Contents/MacOS/arke.new" "$app/Contents/MacOS/arke"
 for size in 16 32 128 256; do
     sips -z "$size" "$size" packaging/linux/icons/arke-256.png --out "$icons/icon_${size}x${size}.png" >/dev/null
