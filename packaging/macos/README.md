@@ -57,12 +57,14 @@ a tab or explicitly requesting properties can still require access.
 Arke first tries each local file operation with your account's permissions.
 If macOS denies a copy, move, rename or creation, check the paths in the
 administrator prompt before approving. Only the requested transfer runs with
-administrator privileges. A batch or an undo can prompt for multiple items.
-Cancel stops the batch and leaves completed items in place.
+administrator privileges. Each selection or undo has its own authorization
+session. macOS can ask again after its authentication timeout. Arke closes
+the session when the operation ends and never sees your password. Cancel
+stops the batch and leaves completed items in place.
 
-For a protected item going to the Trash, Arke asks Finder to move it. macOS
+Arke sends protected items to the Trash in one Finder request per selection. macOS
 may ask for permission to control Finder under **Privacy & Security →
-Automation**. If Finder cannot return the new path, use Finder's **Put Back**
+Automation**. If Finder cannot uniquely identify a new path, use Finder's **Put Back**
 instead of Arke's Undo. Arke never substitutes permanent deletion. Protected
 symbolic links are excluded from this Finder fallback to avoid resolving their
 targets. System protections and privacy settings can still prevent changes.

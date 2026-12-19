@@ -1,6 +1,7 @@
 //! Native copies preserve macOS metadata. FileManager refuses existing destinations.
 //! Never fall back to permanent deletion when the system trash is unavailable.
 mod authorization;
+use authorization::Session;
 
 use std::fs;
 use std::io;
@@ -51,7 +52,12 @@ fn back(source: &Path, now: &Path) -> Result<PutBack, ShellError> {
         now: now.to_str().ok_or_else(invalid)?.to_owned(),
     })
 }
-fn transfer(source: &Path, target: &Path, moving: bool) -> Result<(), ShellError> {
+fn transfer(
+    session: &mut Session,
+    source: &Path,
+    target: &Path,
+    moving: bool,
+) -> Result<(), ShellError> {
     let manager = NSFileManager::defaultManager();
     let from = url(source)?;
     let to = url(target)?;
@@ -68,22 +74,22 @@ fn transfer(source: &Path, target: &Path, moving: bool) -> Result<(), ShellError
     }
     .map_err(error);
     authorization::retry(status, &[source, target], || {
-        authorization::transfer(source, target, moving)
+        session.transfer(source, target, moving)
     })
 }
 
-fn create(target: &Path, folder: bool) -> Result<(), ShellError> {
+fn create(session: &mut Session, target: &Path, folder: bool) -> Result<(), ShellError> {
     let status = if folder {
         fs::create_dir(target)
     } else {
         fs::File::create_new(target).map(drop)
     };
     authorization::retry(status.map_err(Into::into), &[target], || {
-        authorization::create(target, folder)
+        session.create(target, folder)
     })
 }
 
-fn restore_parent(parent: &Path) -> Result<(), ShellError> {
+fn restore_parent(session: &mut Session, parent: &Path) -> Result<(), ShellError> {
     if let Err(e) = fs::create_dir_all(parent) {
         if e.kind() != io::ErrorKind::PermissionDenied {
             return Err(e.into());
@@ -96,7 +102,7 @@ fn restore_parent(parent: &Path) -> Result<(), ShellError> {
             missing.push(dir);
         }
         for dir in missing.into_iter().rev() {
-            create(dir, true)?;
+            create(session, dir, true)?;
         }
     }
     Ok(())
@@ -171,6 +177,7 @@ fn duplicate(source: &Path) -> Result<PathBuf, ShellError> {
 }
 
 struct Batch<'a> {
+    session: Session,
     progress: &'a OpProgress,
     removed: Vec<PathBuf>,
     moved: Vec<PutBack>,
@@ -188,7 +195,7 @@ impl Batch<'_> {
         let target = child(source.parent().ok_or_else(invalid)?, name)?;
         if source != target {
             let item = back(source, &target)?;
-            transfer(source, &target, true)?;
+            transfer(&mut self.session, source, &target, true)?;
             self.moved.push(item);
         }
         self.done();
@@ -204,6 +211,7 @@ impl Batch<'_> {
             FileOp::Delete { paths, .. } => paths.len(),
             _ => 1,
         };
+        self.session.count = total;
         self.progress
             .work_total
             .store(total as u64, Ordering::Relaxed);
@@ -239,9 +247,9 @@ impl Batch<'_> {
                         }
                         previous = trash(&dest)?;
                     }
-                    if let Err(e) = transfer(src, &dest, plan.is_move()) {
+                    if let Err(e) = transfer(&mut self.session, src, &dest, plan.is_move()) {
                         if let Some(old) = previous {
-                            transfer(&old, &dest, true)?;
+                            transfer(&mut self.session, &old, &dest, true)?;
                         }
                         return Err(e);
                     }
@@ -289,7 +297,11 @@ impl Batch<'_> {
             FileOp::Delete { recycle: false, .. } => return Err(ShellError::Unsupported),
             FileOp::NewFolder { parent, name } | FileOp::NewFile { parent, name } => {
                 let target = child(parent, name)?;
-                create(&target, matches!(plan.op, FileOp::NewFolder { .. }))?;
+                create(
+                    &mut self.session,
+                    &target,
+                    matches!(plan.op, FileOp::NewFolder { .. }),
+                )?;
                 self.removed.push(target);
                 self.done();
             }
@@ -312,6 +324,7 @@ pub(crate) fn run(
 ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
     autoreleasepool(|_| {
         let mut batch = Batch {
+            session: Session::default(),
             progress,
             removed: vec![],
             moved: vec![],
@@ -342,6 +355,8 @@ pub(crate) fn undo(undo: &Undo, progress: &OpProgress) -> Result<OpOutcome, Shel
             }
             Undo::PutBack(items) => items,
         };
+        let mut session = Session::default();
+        session.count = items.len();
         for item in items.iter().rev() {
             progress.wait_if_paused();
             if progress.cancel.load(Ordering::Acquire) {
@@ -349,8 +364,8 @@ pub(crate) fn undo(undo: &Undo, progress: &OpProgress) -> Result<OpOutcome, Shel
             }
             let target = child(&item.parent, &item.name)?;
             // A merged move may have removed the now-empty source directories.
-            restore_parent(&item.parent)?;
-            transfer(Path::new(&item.now), &target, true)?;
+            restore_parent(&mut session, &item.parent)?;
+            transfer(&mut session, Path::new(&item.now), &target, true)?;
             progress.done.fetch_add(1, Ordering::Relaxed);
         }
         Ok(OpOutcome::Done)
