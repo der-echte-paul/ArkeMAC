@@ -1,5 +1,7 @@
 //! Native copies preserve macOS metadata. FileManager refuses existing destinations.
 //! Never fall back to permanent deletion when the system trash is unavailable.
+mod authorization;
+
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -69,10 +71,14 @@ fn transfer(source: &Path, target: &Path, moving: bool) -> Result<(), ShellError
 
 fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
     let mut result = None;
-    NSFileManager::defaultManager()
+    let status = NSFileManager::defaultManager()
         .trashItemAtURL_resultingItemURL_error(&*url(path)?, Some(&mut result))
-        .map_err(error)?;
-    Ok(result.and_then(|url| url.to_file_path()))
+        .map_err(error);
+    authorization::retry(
+        status.map(|()| result.and_then(|url| url.to_file_path())),
+        &[path],
+        || authorization::trash(path),
+    )
 }
 
 fn duplicate(source: &Path) -> Result<PathBuf, ShellError> {
@@ -222,6 +228,15 @@ impl Batch<'_> {
         Ok(OpOutcome::Done)
     }
 }
+fn outcome(result: Result<OpOutcome, ShellError>) -> Result<OpOutcome, ShellError> {
+    match result {
+        Err(ShellError::Io(e)) if e.kind() == io::ErrorKind::Interrupted => {
+            Ok(OpOutcome::Cancelled)
+        }
+        other => other,
+    }
+}
+
 pub(crate) fn run(
     plan: &SettledOp,
     progress: &OpProgress,
@@ -232,7 +247,7 @@ pub(crate) fn run(
             removed: vec![],
             moved: vec![],
         };
-        let result = batch.run(plan);
+        let result = outcome(batch.run(plan));
         let undo = if batch.moved.is_empty() {
             Undo::Remove(batch.removed)
         } else {
@@ -242,7 +257,7 @@ pub(crate) fn run(
     })
 }
 pub(crate) fn undo(undo: &Undo, progress: &OpProgress) -> Result<OpOutcome, ShellError> {
-    autoreleasepool(|_| {
+    outcome(autoreleasepool(|_| {
         for i in (0..undo.len()).rev() {
             progress.wait_if_paused();
             if progress.cancel.load(Ordering::Acquire) {
@@ -263,7 +278,7 @@ pub(crate) fn undo(undo: &Undo, progress: &OpProgress) -> Result<OpOutcome, Shel
             progress.done.fetch_add(1, Ordering::Relaxed);
         }
         Ok(OpOutcome::Done)
-    })
+    }))
 }
 
 #[cfg(test)]

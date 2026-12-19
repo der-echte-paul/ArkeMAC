@@ -38,6 +38,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>NSDesktopFolderUsageDescription</key><string>Arke benötigt Zugriff, um Dateien auf dem Schreibtisch anzuzeigen und zu verwalten.</string>
     <key>NSDocumentsFolderUsageDescription</key><string>Arke benötigt Zugriff, um Dateien im Ordner Dokumente anzuzeigen und zu verwalten.</string>
     <key>NSDownloadsFolderUsageDescription</key><string>Arke benötigt Zugriff, um Dateien im Ordner Downloads anzuzeigen und zu verwalten.</string>
+    <key>NSAppleEventsUsageDescription</key><string>Arke benötigt Finder, um geschützte Objekte mit Ihrer Zustimmung in den Papierkorb zu verschieben.</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
