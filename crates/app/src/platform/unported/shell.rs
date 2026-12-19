@@ -62,10 +62,26 @@ impl Shell for SystemShell {
         if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
             return Err(ShellError::Unsupported);
         }
-        if let Some(app) = macos::native::choose_app(path)? {
+        if let Some(app) = macos::native::choose_app(path, false)? {
             macos::open(path, &["-a", &app])?;
         }
         Ok(())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn default_app(&self, path: &Path) -> Option<String> {
+        if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
+            return None;
+        }
+        macos::native::default_app(path)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn set_default_app(&self, path: &Path, _owner: Option<WindowRef>) -> Result<(), ShellError> {
+        if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
+            return Err(ShellError::Unsupported);
+        }
+        macos::native::choose_app(path, true).map(drop)
     }
 
     /// Environment variables aren't expanded here: the text stays as written.

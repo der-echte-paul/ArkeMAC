@@ -678,11 +678,13 @@ fn windows_own_dialogs_are_one_button_away(cx: &mut TestAppContext) {
 }
 
 #[gpui::test]
-#[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn the_program_can_be_changed(cx: &mut TestAppContext) {
-    let fs = file_fs();
+    let fs = FakeFs::new();
+    let root = if cfg!(windows) { r"C:\p" } else { "/p" };
+    fs.insert_dir(root, vec![file("a.txt", 1)]);
+    let path = Path::new(root).join("a.txt");
     let shell = Arc::new(FakeShell::default());
-    let (view, cx) = props(cx, &fs, &shell, &[(r"C:\p\a.txt", false)]);
+    let (view, cx) = props(cx, &fs, &shell, &[(path.to_str().unwrap(), false)]);
     ready(cx, &view);
     assert_eq!(info(cx, "Opens with").as_deref(), Some("Notepad"));
     click(cx, "props-change-app");
@@ -692,7 +694,7 @@ fn the_program_can_be_changed(cx: &mut TestAppContext) {
     // "Change..." sets the default app; it must not open the file or use "Open with...".
     assert_eq!(
         *shell.set_default_app_calls.lock(),
-        vec![PathBuf::from(r"C:\p\a.txt")]
+        vec![path]
     );
     assert!(shell.chose_app.lock().is_empty());
     assert!(shell.opened.lock().is_empty());

@@ -86,8 +86,14 @@ type AppVisitor = unsafe extern "C" fn(*mut c_void, *const c_char, *const c_char
 
 unsafe extern "C" {
     fn arke_type_apps(file: *const c_char, context: *mut c_void, visit: AppVisitor);
-    fn arke_choose_app(file: *const c_char, german: bool, context: *mut c_void, visit: AppVisitor);
-
+    fn arke_default_app(file: *const c_char, context: *mut c_void, visit: AppVisitor);
+    fn arke_choose_app(
+        file: *const c_char,
+        german: bool,
+        default_only: bool,
+        context: *mut c_void,
+        visit: AppVisitor,
+    ) -> bool;
 }
 
 unsafe extern "C" fn collect_app(context: *mut c_void, path: *const c_char, name: *const c_char) {
@@ -121,7 +127,18 @@ pub(crate) fn type_apps(path: &Path, px: u32) -> Vec<TypeApp> {
     apps
 }
 
-pub(crate) fn choose_app(path: &Path) -> Result<Option<String>, crate::shell::ShellError> {
+pub(crate) fn default_app(path: &Path) -> Option<String> {
+    let file = CString::new(path.to_str()?).ok()?;
+    let mut apps = Vec::<TypeApp>::new();
+    // SAFETY: the name and vector are borrowed only during this call.
+    unsafe { arke_default_app(file.as_ptr(), (&raw mut apps).cast(), collect_app) };
+    apps.pop().map(|app| app.name)
+}
+
+pub(crate) fn choose_app(
+    path: &Path,
+    default_only: bool,
+) -> Result<Option<String>, crate::shell::ShellError> {
     use crate::shell::ShellError;
     let file = path
         .to_str()
@@ -129,14 +146,18 @@ pub(crate) fn choose_app(path: &Path) -> Result<Option<String>, crate::shell::Sh
         .ok_or(ShellError::Unsupported)?;
     let mut apps = Vec::<TypeApp>::new();
     // SAFETY: the panel finishes and the callback returns before the vector is read.
-    unsafe {
+    let supported = unsafe {
         arke_choose_app(
             file.as_ptr(),
             rust_i18n::locale().starts_with("de"),
+            default_only,
             (&raw mut apps).cast(),
             collect_app,
         )
     };
+    if !supported {
+        return Err(ShellError::Unsupported);
+    }
     Ok(apps.pop().map(|app| app.id))
 }
 
@@ -150,6 +171,7 @@ mod tests {
             std::fs::write(&path, []).unwrap();
             let apps = super::type_apps(&path, 32);
             assert!(!apps.is_empty(), "{name}");
+            assert!(super::default_app(&path).is_some_and(|name| !name.is_empty()));
             assert!(
                 apps.iter()
                     .all(|a| !a.name.is_empty() && std::path::Path::new(&a.id).is_absolute())

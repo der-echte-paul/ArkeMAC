@@ -189,9 +189,22 @@ static BOOL setDefault(NSURL *choice, UTType *type) API_AVAILABLE(macos(12.0)) {
     return NO;
 }
 
-void arke_choose_app(const char *file, bool german, void *context, ArkeAppVisitor visit) {
+void arke_default_app(const char *file, void *context, ArkeAppVisitor visit) {
     @autoreleasepool {
-        NSCAssert(!NSThread.isMainThread, @"The app picker requires a shell worker");
+        NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:file] isDirectory:NO];
+        NSURL *app = nil;
+        if (@available(macOS 12.0, *)) {
+            UTType *type = fileType(url);
+            if (type) app = [NSWorkspace.sharedWorkspace URLForApplicationToOpenContentType:type];
+        }
+        if (!app) app = [NSWorkspace.sharedWorkspace URLForApplicationToOpenURL:url];
+        if (app) visitApp(app, context, visit);
+    }
+}
+
+bool arke_choose_app(const char *file, bool german, bool defaultOnly, void *context, ArkeAppVisitor visit) {
+    @autoreleasepool {
+        if (NSThread.isMainThread) return false;
         __block NSURL *selection = nil;
         __block BOOL always = NO;
         UTType *type = nil;
@@ -205,6 +218,7 @@ void arke_choose_app(const char *file, bool german, void *context, ArkeAppVisito
                 label = [NSString stringWithFormat:format, type.localizedDescription ?: type.identifier];
             }
         }
+        if (defaultOnly && !label) return false;
         void (^choose)(void) = ^{
             NSOpenPanel *panel = NSOpenPanel.openPanel;
             panel.directoryURL = [NSURL fileURLWithPath:@"/Applications" isDirectory:YES];
@@ -215,7 +229,10 @@ void arke_choose_app(const char *file, bool german, void *context, ArkeAppVisito
             else
                 panel.allowedFileTypes = @[@"app"];
             NSButton *check = nil;
-            if (label) {
+            if (defaultOnly) {
+                panel.message = label;
+                panel.prompt = german ? @"Als Standard festlegen" : @"Set as Default";
+            } else if (label) {
                 check = [NSButton checkboxWithTitle:label target:nil action:nil];
                 check.state = NSControlStateValueOff;
                 [check sizeToFit];
@@ -224,15 +241,16 @@ void arke_choose_app(const char *file, bool german, void *context, ArkeAppVisito
             }
             if ([panel runModal] == NSModalResponseOK) {
                 selection = panel.URL;
-                always = check.state == NSControlStateValueOn;
+                always = defaultOnly || check.state == NSControlStateValueOn;
             }
         };
         dispatch_sync(dispatch_get_main_queue(), choose);
-        if (!selection) return;
+        if (!selection) return true;
         if (@available(macOS 12.0, *)) {
             // Use the exact type shown before the user chose an app.
-            if (always && !setDefault(selection, type)) return;
+            if (always && !setDefault(selection, type)) return true;
         }
-        visitApp(selection, context, visit);
+        if (!defaultOnly) visitApp(selection, context, visit);
+        return true;
     }
 }
