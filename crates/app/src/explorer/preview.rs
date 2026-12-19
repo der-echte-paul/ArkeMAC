@@ -767,6 +767,24 @@ impl Explorer {
                 .settings
                 .external_preview,
         );
+        #[cfg(all(target_os = "macos", not(test)))]
+        if program.is_none()
+            && !self.quick_look.open
+            && let Some((current, _)) = self.item_target(true)
+            && !arke_core::site::off_disk(&current)
+        {
+            let mut paths = vec![current];
+            if self.selection.len() > 1 || self.search.mode {
+                for (path, _) in self.selected_targets() {
+                    if path != paths[0] && !arke_core::site::off_disk(&path) {
+                        paths.push(path);
+                    }
+                }
+            }
+            if crate::platform::native_preview(&paths) {
+                return;
+            }
+        }
         // Servers (SFTP, WebDAV) and archives are Arke's own; another program can't read them.
         let item = (program.is_some() && !self.quick_look.open)
             .then(|| self.item_target(true))

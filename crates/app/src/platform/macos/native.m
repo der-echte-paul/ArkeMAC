@@ -1,6 +1,8 @@
 // AppKit and Quick Look entry points used by native.rs.
 #import <AppKit/AppKit.h>
+#import <Quartz/Quartz.h>
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+#import <objc/runtime.h>
 #import <sys/mount.h>
 
 bool arke_local_volume(const char *path) {
@@ -36,4 +38,72 @@ bool arke_icon(const char *name, bool byType, uint32_t side, uint8_t *pixels) {
         CGContextRelease(context);
         return true;
     }
+}
+
+// QLPreviewPanel selects its controller from the main window's responder chain.
+// The window retains this responder; the shared panel holds its data source weakly.
+@interface ArkePreview : NSResponder <QLPreviewPanelDataSource, QLPreviewPanelDelegate>
+@property(nonatomic, copy) NSArray<NSURL *> *items;
+@end
+
+@implementation ArkePreview
+- (BOOL)acceptsPreviewPanelControl:(QLPreviewPanel *)panel {
+    return self.items.count > 0;
+}
+- (void)beginPreviewPanelControl:(QLPreviewPanel *)panel {
+    panel.dataSource = self;
+    panel.delegate = self;
+}
+- (void)endPreviewPanelControl:(QLPreviewPanel *)panel {
+    panel.delegate = nil;
+    panel.dataSource = nil;
+    self.items = nil;
+}
+- (NSInteger)numberOfPreviewItemsInPreviewPanel:(QLPreviewPanel *)panel {
+    return self.items.count;
+}
+- (id<QLPreviewItem>)previewPanel:(QLPreviewPanel *)panel previewItemAtIndex:(NSInteger)i {
+    return (NSUInteger)i < self.items.count ? self.items[i] : nil;
+}
+- (BOOL)previewPanel:(QLPreviewPanel *)panel handleEvent:(NSEvent *)event {
+    if (event.type != NSEventTypeKeyDown || (event.keyCode != 49 && event.keyCode != 53))
+        return NO;
+    if (!event.isARepeat) [panel orderOut:nil];
+    return YES;
+}
+@end
+
+bool arke_preview(const char *const *paths, size_t count) {
+    if (!NSThread.isMainThread || !NSApp.mainWindow || !count) return false;
+    QLPreviewPanel *panel = QLPreviewPanel.sharedPreviewPanel;
+    if (!panel) return false;
+    if (panel.visible) {
+        [panel orderOut:nil];
+        return true;
+    }
+    NSMutableArray *items = [NSMutableArray arrayWithCapacity:count];
+    for (size_t i = 0; i < count; ++i) {
+        NSString *path = [NSString stringWithUTF8String:paths[i]];
+        if (!path.isAbsolutePath) return false;
+        [items addObject:[NSURL fileURLWithPath:path isDirectory:NO]];
+    }
+    NSWindow *owner = NSApp.mainWindow;
+    static char key;
+    ArkePreview *controller = objc_getAssociatedObject(owner, &key);
+    if (!controller) {
+        controller = [ArkePreview new];
+        controller.nextResponder = owner.nextResponder;
+        owner.nextResponder = controller;
+        objc_setAssociatedObject(owner, &key, controller, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    }
+    controller.items = items;
+    // AppKit doesn't select a controller until the panel is shown.
+    [panel makeKeyAndOrderFront:nil];
+    if (panel.currentController != controller) {
+        [panel orderOut:nil];
+        return false;
+    }
+    [panel reloadData];
+    panel.currentPreviewItemIndex = 0;
+    return true;
 }

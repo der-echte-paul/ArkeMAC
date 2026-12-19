@@ -291,7 +291,7 @@ fn main() {
             .file(source)
             .flag("-fobjc-arc")
             .compile("arke_macos");
-        for framework in ["AppKit", "UniformTypeIdentifiers"] {
+        for framework in ["AppKit", "Quartz", "UniformTypeIdentifiers"] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }

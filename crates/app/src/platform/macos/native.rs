@@ -9,6 +9,7 @@ use objc2_foundation::{NSFileManager, NSVolumeEnumerationOptions};
 unsafe extern "C" {
     fn arke_local_volume(path: *const c_char) -> bool;
     fn arke_icon(name: *const c_char, by_type: bool, side: u32, pixels: *mut u8) -> bool;
+    fn arke_preview(paths: *const *const c_char, count: usize) -> bool;
 }
 
 pub(crate) fn mount_points() -> Vec<PathBuf> {
@@ -59,4 +60,17 @@ pub(crate) fn icon(name: &str, by_type: bool, px: u32) -> Option<Thumbnail> {
         height: side,
         rgba,
     })
+}
+
+pub(crate) fn preview(paths: &[PathBuf]) -> bool {
+    let Some(names) = paths
+        .iter()
+        .map(|p| CString::new(p.to_str()?).ok())
+        .collect::<Option<Vec<_>>>()
+    else {
+        return false;
+    };
+    let pointers: Vec<_> = names.iter().map(|s| s.as_ptr()).collect();
+    // SAFETY: the array and strings live until the native controller has copied the URLs.
+    unsafe { arke_preview(pointers.as_ptr(), pointers.len()) }
 }
