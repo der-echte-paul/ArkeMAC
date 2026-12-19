@@ -28,7 +28,7 @@ impl Shell for SystemShell {
 
     #[cfg(target_os = "macos")]
     fn open(&self, path: &Path, _sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
-        macos::open(path, false)
+        macos::open(path, &[])
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -224,7 +224,14 @@ impl Shell for SystemShell {
 
     #[cfg(target_os = "macos")]
     fn reveal_in_explorer(&self, path: &Path, select: bool) -> Result<(), ShellError> {
-        macos::open(path, select)
+        macos::open(
+            path,
+            if select {
+                &["-R"]
+            } else {
+                &["-b", "com.apple.finder"]
+            },
+        )
     }
 
     #[cfg(not(target_os = "macos"))]

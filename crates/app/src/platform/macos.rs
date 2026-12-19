@@ -43,11 +43,9 @@ pub(super) fn places(home: &Path) -> Vec<Place> {
     places
 }
 
-pub(super) fn open(path: &Path, select: bool) -> Result<(), ShellError> {
+pub(super) fn open(path: &Path, options: &[&str]) -> Result<(), ShellError> {
     let mut command = Command::new("/usr/bin/open");
-    if select {
-        command.arg("-R");
-    }
+    command.args(options);
     let output = command.arg("--").arg(std::path::absolute(path)?).output()?;
     if !output.status.success() {
         return Err(std::io::Error::other(

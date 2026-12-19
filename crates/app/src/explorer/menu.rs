@@ -132,20 +132,28 @@ fn next_request() -> u64 {
     NEXT_REQUEST.fetch_add(1, Ordering::Relaxed)
 }
 
-/// The row that opens a folder in the system's file manager: File Explorer on Windows, the
-/// desktop's own on Linux. Its access key stays File Explorer's (`access.open_explorer`).
 pub(crate) fn open_in_file_manager_label() -> std::borrow::Cow<'static, str> {
-    if cfg!(any(target_os = "linux", target_os = "macos")) {
+    if cfg!(target_os = "macos") {
+        t!("menu.open_in_finder")
+    } else if cfg!(target_os = "linux") {
         t!("menu.open_in_file_manager")
     } else {
         t!("menu.open_in_explorer")
     }
 }
 
-/// The row that shows an item in the system's file manager, as
-/// [`open_in_file_manager_label`].
+pub(crate) fn reveal_error(error: impl std::fmt::Display) -> String {
+    if cfg!(target_os = "macos") {
+        t!("error.open_failed", name = "Finder", error = error).into_owned()
+    } else {
+        t!("error.reveal_failed", error = error).into_owned()
+    }
+}
+
 pub(crate) fn reveal_in_file_manager_label() -> std::borrow::Cow<'static, str> {
-    if cfg!(any(target_os = "linux", target_os = "macos")) {
+    if cfg!(target_os = "macos") {
+        t!("menu.reveal_in_finder")
+    } else if cfg!(target_os = "linux") {
         t!("menu.reveal_in_file_manager")
     } else {
         t!("menu.reveal_in_explorer")

@@ -590,9 +590,7 @@ impl Explorer {
         let tx = self.events_tx.clone();
         spawn_thread("reveal", move || {
             if let Err(e) = shell.reveal_in_explorer(&path, select) {
-                let _ = tx.send(AppEvent::Notice(Err(
-                    t!("error.reveal_failed", error = e).into_owned()
-                )));
+                let _ = tx.send(AppEvent::Notice(Err(super::reveal_error(e))));
             }
         });
     }

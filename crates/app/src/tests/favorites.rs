@@ -1310,7 +1310,9 @@ fn drawn_rows(keys: &[&str]) -> Vec<String> {
 const FOLDER_TAIL: [&str; 7] = [
     "-",
     "menu.open_terminal",
-    if cfg!(target_os = "linux") {
+    if cfg!(target_os = "macos") {
+        "menu.open_in_finder"
+    } else if cfg!(target_os = "linux") {
         "menu.open_in_file_manager"
     } else {
         "menu.open_in_explorer"

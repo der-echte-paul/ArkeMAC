@@ -841,6 +841,38 @@ menu.reveal_in_explorer:
   it: Mostra in Esplora file di Windows
   pl: Pokaż w Eksploratorze plików systemu Windows
   uk: Показати у Провіднику Windows
+menu.open_in_finder:
+  en: Open in Finder
+  zh-TW: 在 Finder 中打開
+  zh-CN: 在访达中打开
+  de: Im Finder öffnen
+  es: Abrir en Finder
+  pt-BR: Abrir no Finder
+  ja: Finder で開く
+  ru: Открыть в Finder
+  fr: Ouvrir dans le Finder
+  ko: Finder에서 열기
+  th: เปิดใน Finder
+  vi: Mở trong Finder
+  it: Apri nel Finder
+  pl: Otwórz w Finderze
+  uk: Відкрити у Finder
+menu.reveal_in_finder:
+  en: Show in Finder
+  zh-TW: 在 Finder 中顯示
+  zh-CN: 在访达中显示
+  de: Im Finder anzeigen
+  es: Mostrar en Finder
+  pt-BR: Mostrar no Finder
+  ja: Finder に表示
+  ru: Показать в Finder
+  fr: Afficher dans le Finder
+  ko: Finder에서 보기
+  th: แสดงใน Finder
+  vi: Hiển thị trong Finder
+  it: Mostra nel Finder
+  pl: Pokaż w Finderze
+  uk: Показати у Finder
 menu.open_in_file_manager:
   en: Open in File Manager
   zh-TW: 在檔案管理員中開啟

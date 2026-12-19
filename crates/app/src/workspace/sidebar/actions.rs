@@ -163,7 +163,7 @@ impl Workspace {
                     .ask_shell("reveal", move |shell| {
                         shell
                             .reveal_in_explorer(&path, false)
-                            .map_err(|e| t!("error.reveal_failed", error = e).into_owned())
+                            .map_err(crate::explorer::reveal_error)
                     });
             }
             SidebarAction::FormatDrive(path) => {
