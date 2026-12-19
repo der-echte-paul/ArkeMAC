@@ -97,6 +97,8 @@ pub enum CloudSync {
     /// A folder holding something online-only. Once opened it is a folder like any other by its
     /// attributes, whatever is in it.
     OnlineOnly,
+    /// All contents were checked and are available locally.
+    Local,
 }
 
 /// Cloud state of one item, as shown after its name.
@@ -360,6 +362,7 @@ impl Entry {
             Some(CloudSync::Syncing) => CloudStatus::Syncing,
             Some(CloudSync::NotSynced) => CloudStatus::NotSynced,
             Some(CloudSync::OnlineOnly) => CloudStatus::OnlineOnly,
+            Some(CloudSync::Local) => CloudStatus::Local,
             None if self.is_cloud_pinned() => CloudStatus::Pinned,
             None => CloudStatus::Local,
         })
@@ -513,7 +516,24 @@ fn attributes_of(meta: &std::fs::Metadata) -> u32 {
     meta.file_attributes()
 }
 
-#[cfg(not(windows))]
+/// Darwin's SF_DATALESS (sys/stat.h). Map only this bit into the shared attribute
+/// set so thumbnail and preview workers also know to avoid opening placeholders.
+#[cfg(target_os = "macos")]
+pub fn is_dataless(meta: &std::fs::Metadata) -> bool {
+    use std::os::macos::fs::MetadataExt;
+    meta.st_flags() & 0x4000_0000 != 0
+}
+
+#[cfg(target_os = "macos")]
+fn attributes_of(meta: &std::fs::Metadata) -> u32 {
+    if is_dataless(meta) {
+        FILE_ATTRIBUTE_OFFLINE
+    } else {
+        0
+    }
+}
+
+#[cfg(not(any(windows, target_os = "macos")))]
 fn attributes_of(_meta: &std::fs::Metadata) -> u32 {
     0
 }

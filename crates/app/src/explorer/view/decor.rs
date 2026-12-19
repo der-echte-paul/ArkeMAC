@@ -90,7 +90,31 @@ impl CloudMarks {
             Self::Listed(in_cloud, states) => (*in_cloud, states),
             Self::Found(in_cloud, states) => (*in_cloud && !is_nested(entry), states),
         };
-        entry.cloud_status(scanned, states.get(&entry.name).copied())
+        let sync = states.get(&entry.name).copied();
+        // On macOS an enumerated folder may still contain online-only files.
+        // Only give it a check after a complete inspection.
+        #[cfg(target_os = "macos")]
+        let scanned =
+            scanned && (entry.kind == arke_core::entry::EntryKind::File || sync.is_some());
+        entry.cloud_status(scanned, sync)
+    }
+}
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn cloud_folder_check_requires_a_complete_read() {
+    use arke_core::entry::{CloudSync, EntryKind};
+    let folder = Entry::new("docs", EntryKind::Dir, 0, None, 0);
+    assert_eq!(
+        CloudMarks::Listed(true, States::default()).of(&folder),
+        None
+    );
+    for (state, badge) in [
+        (CloudSync::OnlineOnly, CloudStatus::OnlineOnly),
+        (CloudSync::Local, CloudStatus::Local),
+    ] {
+        let states = Arc::new([(Arc::clone(&folder.name), state)].into());
+        assert_eq!(CloudMarks::Listed(true, states).of(&folder), Some(badge));
     }
 }
 

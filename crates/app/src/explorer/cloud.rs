@@ -94,8 +94,8 @@ struct ProviderReads {
     asked: HashSet<Arc<str>>,
     /// Read as still uploading (the flag: a folder).
     pending: HashMap<Arc<str>, bool>,
-    /// Folders read as holding something online-only.
-    online: HashSet<Arc<str>>,
+    /// Explicit availability reported for folders.
+    availability: HashMap<Arc<str>, CloudSync>,
     /// A read is running; one at a time.
     inflight: bool,
     /// Asked for while one ran.
@@ -163,13 +163,13 @@ impl ProviderReads {
         let found: HashMap<&Arc<str>, CloudSync> = found.iter().map(|(n, s)| (n, *s)).collect();
         for (name, folder) in checked {
             self.pending.remove(name);
-            self.online.remove(name);
+            self.availability.remove(name);
             match found.get(name) {
                 Some(CloudSync::Syncing) => {
                     self.pending.insert(Arc::clone(name), *folder);
                 }
-                Some(CloudSync::OnlineOnly) => {
-                    self.online.insert(Arc::clone(name));
+                Some(&state @ (CloudSync::OnlineOnly | CloudSync::Local)) => {
+                    self.availability.insert(Arc::clone(name), state);
                 }
                 Some(CloudSync::NotSynced) | None => {}
             }
@@ -185,13 +185,17 @@ impl ProviderReads {
 /// `scanned` states plus what was `read` of single items: the ones still uploading show as
 /// syncing, folders holding something online-only as online-only.
 fn with_read(scanned: &States, read: &ProviderReads) -> States {
-    if read.pending.is_empty() && read.online.is_empty() {
+    if read.pending.is_empty() && read.availability.is_empty() {
         return Arc::clone(scanned);
     }
     let mut states = (**scanned).clone();
-    let online = read.online.iter().map(|n| (n, CloudSync::OnlineOnly));
+    let availability = read.availability.iter().map(|(n, s)| (n, *s));
     let pending = read.pending.keys().map(|n| (n, CloudSync::Syncing));
-    states.extend(online.chain(pending).map(|(n, sync)| (Arc::clone(n), sync)));
+    states.extend(
+        availability
+            .chain(pending)
+            .map(|(n, sync)| (Arc::clone(n), sync)),
+    );
     Arc::new(states)
 }
 
@@ -1131,7 +1135,11 @@ mod tests {
         let shown = |reads: &ProviderReads| with_read(&scanned(&[]), reads).get("docs").copied();
         assert_eq!(shown(&reads), Some(CloudSync::OnlineOnly));
         assert!(reads.pending_items().is_empty());
-        // All of it was downloaded since.
+        // A complete inspection can confirm a download. An inconclusive
+        // inspection must clear that confirmation on the next refresh.
+        let local = [(Arc::from("docs"), CloudSync::Local)];
+        assert_eq!(reads.finished(&folder, &local), None);
+        assert_eq!(shown(&reads), Some(CloudSync::Local));
         assert_eq!(reads.finished(&folder, &[]), None);
         assert_eq!(shown(&reads), None);
     }

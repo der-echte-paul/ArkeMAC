@@ -62,6 +62,7 @@ pub(super) fn open(path: &Path, options: &[&str]) -> Result<(), ShellError> {
 }
 
 pub(super) mod clipboard;
+pub(super) mod cloud;
 pub(super) mod dates;
 pub(super) mod file_ops;
 pub(super) mod native;

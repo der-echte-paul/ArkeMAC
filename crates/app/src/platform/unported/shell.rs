@@ -17,6 +17,23 @@ pub(crate) struct SystemShell;
 
 impl Shell for SystemShell {
     #[cfg(target_os = "macos")]
+    fn cloud_scan(&self, dir: &Path, _: &[Arc<str>]) -> crate::shell::CloudScan {
+        crate::shell::CloudScan {
+            sync_root: macos::cloud::is_cloud(dir),
+            ..Default::default()
+        }
+    }
+
+    #[cfg(target_os = "macos")]
+    fn cloud_item_states(
+        &self,
+        dir: &Path,
+        items: &[(Arc<str>, bool)],
+    ) -> Vec<(Arc<str>, arke_core::entry::CloudSync)> {
+        macos::cloud::folder_states(dir, items)
+    }
+
+    #[cfg(target_os = "macos")]
     fn load_places(&self) -> Vec<Place> {
         macos::places(&arke_platform::paths::home())
     }

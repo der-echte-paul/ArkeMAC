@@ -4,6 +4,13 @@
 #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
 #import <objc/runtime.h>
 #import <sys/mount.h>
+#import <sys/resource.h>
+
+// The dedicated cloud-items thread exits after this batch.
+bool arke_disable_materialization(void) {
+    return setiopolicy_np(IOPOL_TYPE_VFS_MATERIALIZE_DATALESS_FILES, IOPOL_SCOPE_THREAD,
+                          IOPOL_MATERIALIZE_DATALESS_FILES_OFF) == 0;
+}
 
 bool arke_local_volume(const char *path) {
     struct statfs info;
