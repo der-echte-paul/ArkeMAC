@@ -19,6 +19,13 @@ use arke_core::archive_path::ArchivePath;
 use arke_core::archive_service::{ArchiveConfig, Archives};
 use arke_remote::Remotes;
 
+// Return renames an item on macOS. Inside a dialog it still confirms.
+const OPEN_ITEM: &str = if cfg!(target_os = "macos") {
+    "cmd-o"
+} else {
+    "enter"
+};
+
 /// What the plain archives hold.
 pub(super) const FILES: [(&str, &[u8]); 4] = [
     ("docs/a.txt", b"first"),
@@ -293,7 +300,7 @@ fn files_open_as_copies(cx: &mut TestAppContext) {
             let names = names.iter().map(|name| Arc::<str>::from(*name));
             v.selection.select_names(names);
         });
-        cx.simulate_keystrokes("enter");
+        cx.simulate_keystrokes(OPEN_ITEM);
     };
     click_drawn(cx, "name:note.txt");
     open(cx, &["note.txt"]);
@@ -335,7 +342,7 @@ fn an_archive_in_an_archive_opens_as_a_folder(cx: &mut TestAppContext) {
 
     let (_ws, view, cx) = world.window(cx, &world.root("box.zip"));
     click_drawn(cx, "name:inner.zip");
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes(OPEN_ITEM);
     wait_until(cx, &view, "into it", loaded(&text(&inner)));
     let out = world.folder("out");
     let sources = ["docs", "note.txt"].map(|name| inner.join(name)).to_vec();
@@ -455,7 +462,7 @@ fn a_password_is_asked_for_when_something_is_taken_out(cx: &mut TestAppContext) 
     });
 
     // Opening it does too, and with the right one the preview goes on as well.
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes(OPEN_ITEM);
     wait_asks(&ws, cx, true);
     assert!(world.opened().is_empty());
     answer(cx, "secret");
@@ -464,7 +471,7 @@ fn a_password_is_asked_for_when_something_is_taken_out(cx: &mut TestAppContext) 
         let shown = v.preview.read(cx).shown();
         shown.is_some_and(|preview| matches!(preview.body, PreviewBody::Text { .. }))
     });
-    cx.simulate_keystrokes("enter");
+    cx.simulate_keystrokes(OPEN_ITEM);
     wait_shell_in(cx, "nothing is asked again", || world.opened().len() == 2);
     wait_asks(&ws, cx, false);
 }
@@ -556,12 +563,22 @@ fn other_programs_read_files_out_of_an_archive() {
 #[cfg(target_os = "macos")]
 #[gpui::test]
 fn mac_zip_double_click_browses_without_extracting(cx: &mut TestAppContext) {
+    check_archive_click(cx, "Photos.ZIP", "name:Photos.ZIP");
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_tar_double_click_browses_without_extracting(cx: &mut TestAppContext) {
+    check_archive_click(cx, "pack.tar.gz", "name:pack.tar.gz");
+}
+
+#[cfg(target_os = "macos")]
+fn check_archive_click(cx: &mut TestAppContext, name: &str, row: &'static str) {
     use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
     let world = World::new();
-    let name = "Photos.ZIP";
-    make_zip(&world.path(name));
+    make_zip(&world.path("Photos.ZIP"));
     let (_, view, cx) = world.window(cx, world.dir.path());
-    let at = cx.debug_bounds("name:Photos.ZIP").unwrap().center();
+    let at = cx.debug_bounds(row).unwrap().center();
     for click_count in [1, 2] {
         cx.simulate_event(MouseDownEvent {
             button: MouseButton::Left,
@@ -581,7 +598,7 @@ fn mac_zip_double_click_browses_without_extracting(cx: &mut TestAppContext) {
     wait_until(
         cx,
         &view,
-        "ZIP opens in the current pane",
+        "archive opens in the current pane",
         loaded(&text(&world.root(name))),
     );
     assert_eq!(
@@ -589,7 +606,11 @@ fn mac_zip_double_click_browses_without_extracting(cx: &mut TestAppContext) {
         ["docs", "note.txt", "page.pdf"]
     );
     assert!(world.shell.opened.lock().is_empty());
-    assert!(!world.path("Photos").exists() && !world.path("note.txt").exists());
+    assert!(
+        !world.path("Photos").exists()
+            && !world.path("pack").exists()
+            && !world.path("note.txt").exists()
+    );
     right_click(&view, cx, None);
     assert!(view.update(cx, |v, _| {
         v.context_menu
