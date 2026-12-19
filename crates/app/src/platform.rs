@@ -38,6 +38,8 @@ pub(crate) mod tray;
 pub(crate) use arke_platform::{disc, error, menu_handler, paths, shell_new, types};
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
 #[cfg(not(windows))]
 #[cfg_attr(
     target_os = "linux",

@@ -1,11 +1,11 @@
-//! [`Shell`] where Arke isn't ported: no places, system menus, icons or clipboard, and every
-//! action the user asks for fails as unsupported. What the trait answers by default (most of
-//! it: nothing found, or unsupported) stays as it is.
+//! Shared fallback shell. macOS supplies places and Finder integration.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+#[cfg(target_os = "macos")]
+use crate::platform::macos;
 use crate::shell::{
     ClipboardFiles, FileOp, OpOutcome, OpProgress, Place, SettledOp, Shell, ShellError, ShellMenu,
     Undo, WindowRef,
@@ -16,10 +16,22 @@ use crate::shell::{
 pub(crate) struct SystemShell;
 
 impl Shell for SystemShell {
+    #[cfg(target_os = "macos")]
+    fn load_places(&self) -> Vec<Place> {
+        macos::places(&arke_platform::paths::home())
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn load_places(&self) -> Vec<Place> {
         Vec::new()
     }
 
+    #[cfg(target_os = "macos")]
+    fn open(&self, path: &Path, _sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
+        macos::open(path, false)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn open(&self, _path: &Path, _sort: Option<arke_core::SortSpec>) -> Result<(), ShellError> {
         Err(ShellError::Unsupported)
     }
@@ -103,6 +115,12 @@ impl Shell for SystemShell {
         Err(ShellError::Unsupported)
     }
 
+    #[cfg(target_os = "macos")]
+    fn reveal_in_explorer(&self, path: &Path, select: bool) -> Result<(), ShellError> {
+        macos::open(path, select)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn reveal_in_explorer(&self, _path: &Path, _select: bool) -> Result<(), ShellError> {
         Err(ShellError::Unsupported)
     }

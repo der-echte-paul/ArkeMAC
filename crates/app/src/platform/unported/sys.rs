@@ -130,22 +130,47 @@ impl Portable for SystemPortable {
 
 // ─── Locale
 
-/// The UI language: `ARKE_LANG` when set, as on Windows, else English (the system's language
-/// isn't read here).
+/// Prefer an explicit language over the desktop language.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn ui_locale() -> String {
-    std::env::var("ARKE_LANG").unwrap_or_else(|_| "en".to_owned())
+    std::env::var("ARKE_LANG")
+        .unwrap_or_else(|_| system_display_locale().unwrap_or("en").to_owned())
 }
 
-/// The user's locale name: a neutral default, the system's isn't read here.
+/// Use the system locale when available.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn user_locale_name() -> String {
+    #[cfg(target_os = "macos")]
+    {
+        static LOCALE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+        LOCALE
+            .get_or_init(|| {
+                Command::new("/usr/bin/defaults")
+                    .args(["read", "-g", "AppleLocale"])
+                    .output()
+                    .ok()
+                    .filter(|out| out.status.success())
+                    .map(|out| {
+                        String::from_utf8_lossy(&out.stdout)
+                            .trim()
+                            .replace('_', "-")
+                    })
+                    .unwrap_or_else(|| "en-US".into())
+            })
+            .clone()
+    }
+    #[cfg(not(target_os = "macos"))]
     "en-US".to_owned()
 }
 
-/// The language the system shows its own texts in: not known here.
+/// The closest supported translation for the system locale.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn system_display_locale() -> Option<&'static str> {
+    #[cfg(target_os = "macos")]
+    {
+        arke_lang::for_system(&user_locale_name()).map(|lang| lang.code)
+    }
+    #[cfg(not(target_os = "macos"))]
     None
 }
 
@@ -186,10 +211,12 @@ pub(crate) fn pointer_is_touch_or_pen() -> bool {
     false
 }
 
-/// Re-reads the system's animation and scrollbar settings: none are read here, the widgets keep
-/// their defaults.
+/// Use the native macOS fonts, keeping the default animation and scrollbar settings.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
-pub(crate) fn refresh_ui_settings() {}
+pub(crate) fn refresh_ui_settings() {
+    #[cfg(target_os = "macos")]
+    crate::theme::set_system_fonts(Some(".SystemUIFont"), Some("Menlo"));
+}
 
 /// [`refresh_ui_settings`], and the animation setting applied to GPUI, as on Windows.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.

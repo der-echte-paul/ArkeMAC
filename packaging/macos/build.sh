@@ -1,0 +1,38 @@
+#!/bin/bash
+# Build a local, ad-hoc signed macOS prototype.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+if ! command -v cargo >/dev/null && command -v brew >/dev/null; then
+    export PATH="$(brew --prefix rustup)/bin:$PATH"
+fi
+export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$(awk -F'"' '/^channel = / {print $2}' rust-toolchain.toml)}"
+export CARGO_PROFILE_DEV_DEBUG=0
+ARKE_UNPORTED=1 cargo build --locked --bin arke
+version=$(awk -F'"' '/^version = / {print $2; exit}' Cargo.toml)
+app=dist/Arke.app
+icons=target/Arke.iconset
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$icons"
+cp "${CARGO_TARGET_DIR:-target}/debug/arke" "$app/Contents/MacOS/arke.new"
+mv -f "$app/Contents/MacOS/arke.new" "$app/Contents/MacOS/arke"
+for size in 16 32 128 256; do
+    sips -z "$size" "$size" packaging/linux/icons/arke-256.png --out "$icons/icon_${size}x${size}.png" >/dev/null
+done
+cp "$icons/icon_256x256.png" "$icons/icon_128x128@2x.png"
+iconutil -c icns "$icons" -o "$app/Contents/Resources/Arke.icns"
+cat > "$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+    <key>CFBundleName</key><string>Arke</string>
+    <key>CFBundleIdentifier</key><string>local.arke.prototype</string>
+    <key>CFBundleExecutable</key><string>arke</string>
+    <key>CFBundleIconFile</key><string>Arke.icns</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleShortVersionString</key><string>$version</string>
+    <key>CFBundleVersion</key><string>$version</string>
+    <key>NSHighResolutionCapable</key><true/>
+</dict></plist>
+PLIST
+plutil -lint "$app/Contents/Info.plist"
+codesign --force --sign - "$app"
+codesign --verify --strict "$app"
+echo "Built $app"
