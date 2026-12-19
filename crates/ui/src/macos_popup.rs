@@ -3,7 +3,7 @@
 use crate::popup::{InFront, Monitor, ScreenRect};
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSScreen, NSWindow};
+use objc2_app_kit::{NSApplication, NSScreen, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize};
 
 fn window(number: isize) -> Option<Retained<NSWindow>> {
@@ -44,6 +44,12 @@ pub(crate) fn move_popup(number: isize, rect: ScreenRect) {
     let (Some(window), Some(screen)) = (window(number), screen()) else {
         return;
     };
+    // GPUI creates a titled NSPanel even with titlebar: None. Arke already
+    // paints the rounded menu and shadow inside the transparent margins.
+    if window.styleMask().contains(NSWindowStyleMask::Titled) {
+        window.setStyleMask(NSWindowStyleMask::NonactivatingPanel);
+        window.setHasShadow(false);
+    }
     let frame = screen.frame();
     let pt = |v: i32| f64::from(v) / screen.backingScaleFactor();
     let origin = NSPoint::new(
