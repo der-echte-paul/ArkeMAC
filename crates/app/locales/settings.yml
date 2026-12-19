@@ -3575,13 +3575,52 @@ settings.folders_mixed:
   uk: Разом із файлами
 settings.mac_folder_access:
   en: Folder access
+  zh-TW: 檔案夾存取權
+  zh-CN: 文件夹访问权限
   de: Ordnerzugriff
+  es: Acceso a carpetas
+  pt-BR: Acesso a pastas
+  ja: フォルダへのアクセス
+  ru: Доступ к папкам
+  fr: Accès aux dossiers
+  ko: 폴더 접근 권한
+  th: การเข้าถึงโฟลเดอร์
+  vi: Quyền truy cập thư mục
+  it: Accesso alle cartelle
+  pl: Dostęp do folderów
+  uk: Доступ до папок
 settings.mac_folder_access_desc:
   en: Check access to personal folders and open macOS privacy settings.
+  zh-TW: 檢查個人檔案夾的存取權並開啟 macOS 隱私權設定。
+  zh-CN: 检查个人文件夹的访问权限并打开 macOS 隐私设置。
   de: Zugriff auf persönliche Ordner prüfen und die macOS-Datenschutzeinstellungen öffnen.
+  es: Comprueba el acceso a las carpetas personales y abre los ajustes de privacidad de macOS.
+  pt-BR: Verifique o acesso às pastas pessoais e abra os ajustes de privacidade do macOS.
+  ja: 個人用フォルダへのアクセスを確認し、macOS のプライバシー設定を開きます。
+  ru: Проверить доступ к личным папкам и открыть настройки конфиденциальности macOS.
+  fr: Vérifiez l’accès aux dossiers personnels et ouvrez les réglages de confidentialité de macOS.
+  ko: 개인 폴더 접근 권한을 확인하고 macOS 개인정보 보호 설정을 엽니다.
+  th: ตรวจสอบการเข้าถึงโฟลเดอร์ส่วนตัวและเปิดการตั้งค่าความเป็นส่วนตัวของ macOS
+  vi: Kiểm tra quyền truy cập thư mục cá nhân và mở cài đặt quyền riêng tư của macOS.
+  it: Verifica l’accesso alle cartelle personali e apri le impostazioni di privacy di macOS.
+  pl: Sprawdź dostęp do folderów osobistych i otwórz ustawienia prywatności macOS.
+  uk: Перевірте доступ до особистих папок і відкрийте налаштування приватності macOS.
 settings.mac_folder_access_open:
   en: Manage…
+  zh-TW: 管理…
+  zh-CN: 管理…
   de: Verwalten …
+  es: Gestionar…
+  pt-BR: Gerenciar…
+  ja: 管理…
+  ru: Управление…
+  fr: Gérer…
+  ko: 관리…
+  th: จัดการ…
+  vi: Quản lý…
+  it: Gestisci…
+  pl: Zarządzaj…
+  uk: Керувати…
 settings.language:
   en: "Language"
   zh-TW: "語言"
