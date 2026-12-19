@@ -2104,6 +2104,7 @@ pub fn folder_glyph_color(icon: Icon) -> Option<Rgba> {
 /// Hue and relative chroma of a colored place icon.
 const fn place_hue(icon: Icon) -> Option<(f32, f32)> {
     Some(match icon {
+        Icon::ViewGrid => (250., 1.),
         Icon::KfHome => (50., 1.),
         Icon::KfUser => (295., 1.),
         Icon::KfDesktop => (215., 1.),

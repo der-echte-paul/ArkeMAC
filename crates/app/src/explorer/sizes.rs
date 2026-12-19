@@ -944,7 +944,13 @@ impl Explorer {
                     continue;
                 }
                 #[cfg(target_os = "macos")]
-                if crate::platform::defer_probe(&full) {
+                if crate::platform::defer_probe(&full)
+                    && !(path == Path::new("/Applications")
+                        && full.parent() == Some(Path::new("/System/Applications"))
+                        && full
+                            .extension()
+                            .is_some_and(|ext| ext.eq_ignore_ascii_case("app")))
+                {
                     worker.current = None;
                     worker.send(name, None);
                     continue;

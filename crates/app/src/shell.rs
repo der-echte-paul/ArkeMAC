@@ -839,6 +839,8 @@ pub(crate) enum CloudPin {
 /// Known folder kind; picks the sidebar icon.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum KnownFolder {
+    #[cfg(target_os = "macos")]
+    Applications,
     Profile,
     Desktop,
     Downloads,

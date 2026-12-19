@@ -670,7 +670,7 @@ impl Explorer {
             .map(|(ix, entry)| {
                 let path = dir.join(&*entry.name);
                 let current = marked == path;
-                let is_dir = entry.is_dir_like();
+                let is_dir = entry.is_dir_like() && !entry.is_application();
                 let decor = self
                     .decoration(ix - start, entry, &marks)
                     .tipped(entry, |shown| {
@@ -1141,7 +1141,9 @@ impl Explorer {
 
     /// Whether a middle column row ends with a folder arrow.
     fn column_row_tail_shown(entry: &Entry) -> bool {
-        entry.is_dir_like() && arke_core::filetype::file_kind(entry) == FileKind::Folder
+        entry.is_dir_like()
+            && !entry.is_application()
+            && arke_core::filetype::file_kind(entry) == FileKind::Folder
     }
 
     /// `level`'s divider was pressed: its column's left edge stays where it is while the width

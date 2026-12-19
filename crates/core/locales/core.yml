@@ -1,5 +1,21 @@
 _version: 2
 # ─── Type column (format::type_label)
+type.application:
+  en: Application
+  zh-TW: 應用程式
+  zh-CN: 应用程序
+  de: Programm
+  es: Aplicación
+  pt-BR: Aplicativo
+  ja: アプリケーション
+  ru: Программа
+  fr: Application
+  ko: 응용 프로그램
+  th: แอปพลิเคชัน
+  vi: Ứng dụng
+  it: Applicazione
+  pl: Aplikacja
+  uk: Програма
 type.folder:
   en: Folder
   zh-TW: 資料夾

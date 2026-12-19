@@ -15,6 +15,11 @@ pub(super) fn places(home: &Path) -> Vec<Place> {
         path: home.to_owned(),
         kind: PlaceKind::Folder(KnownFolder::Profile),
     }];
+    places.push(Place {
+        label: t!("place.applications").into_owned(),
+        path: "/Applications".into(),
+        kind: PlaceKind::Folder(KnownFolder::Applications),
+    });
     for (name, label, folder) in [
         ("Desktop", "place.desktop", KnownFolder::Desktop),
         ("Downloads", "place.downloads", KnownFolder::Downloads),
@@ -104,6 +109,15 @@ fn defer_probe_in(path: &Path, home: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mac_applications_is_a_removable_default_favorite() {
+        let places = places(Path::new("/Users/test"));
+        let mut settings = crate::settings::Settings::default();
+        assert_eq!(settings.tiles(&places)[0], Path::new("/Applications"));
+        settings.favorites = Some(Vec::new());
+        assert!(settings.tiles(&places).is_empty());
+    }
 
     #[test]
     fn mac_background_probes_leave_private_folders_alone() {

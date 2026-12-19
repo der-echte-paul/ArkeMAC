@@ -147,8 +147,29 @@ fn one_file_still_opens_on_its_own(cx: &mut TestAppContext) {
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), r"C:\v");
     wait_until(cx, &view, "load", loaded(r"C:\v"));
 
-    cx.simulate_keystrokes("down enter");
+    cx.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "down cmd-o"
+    } else {
+        "down enter"
+    });
     wait_shell_in(cx, "opened", || !shell.opened.lock().is_empty());
     assert_eq!(shell.opened.lock().len(), 1);
     assert!(shell.opened_batches.lock().is_empty());
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_application_opening_uses_the_system_bundle_path(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/Applications", vec![]);
+    fs.insert_dir("/System/Applications", vec![dir("Mail.app")]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/Applications");
+    wait_until(cx, &view, "load", loaded("/Applications"));
+    cx.simulate_keystrokes("down cmd-o");
+    wait_shell_in(cx, "opened", || !shell.opened.lock().is_empty());
+    assert_eq!(
+        *shell.opened.lock(),
+        [PathBuf::from("/System/Applications/Mail.app")]
+    );
 }

@@ -12,6 +12,21 @@ use gpui::{Context, SharedString};
 
 use super::Explorer;
 
+#[cfg(target_os = "macos")]
+fn application_name(path: &std::path::Path) -> Option<String> {
+    use objc2_foundation::{NSFileManager, NSString};
+    objc2::rc::autoreleasepool(|_| {
+        let path = NSString::from_str(path.to_str()?);
+        let mut name = NSFileManager::defaultManager()
+            .displayNameAtPath(&path)
+            .to_string();
+        if !name.to_lowercase().ends_with(".app") {
+            name.push_str(".app");
+        }
+        Some(name)
+    })
+}
+
 /// Names read for one listing.
 #[derive(Default)]
 pub(crate) struct LocalizedNames {
@@ -52,7 +67,10 @@ impl Explorer {
         let candidates: Vec<Arc<str>> = model
             .entries
             .iter()
-            .filter(|e| e.is_dir_like() && crate::localized::may_have_name(e.attributes))
+            .filter(|e| {
+                (e.is_dir_like() && crate::localized::may_have_name(e.attributes))
+                    || (e.is_application() && at.0 == std::path::Path::new("/Applications"))
+            })
             .map(|e| Arc::clone(&e.name))
             .collect();
         // A refresh of the same folder: the names it had stay on meanwhile.
@@ -71,7 +89,12 @@ impl Explorer {
             let found: HashMap<Arc<str>, Arc<str>> = candidates
                 .into_iter()
                 .filter_map(|name| {
-                    crate::localized::read(&*fs, &dir.join(&*name))
+                    let path = dir.join(&*name);
+                    #[cfg(target_os = "macos")]
+                    if dir == std::path::Path::new("/Applications") {
+                        return application_name(&path).map(|shown| (name, Arc::from(shown)));
+                    }
+                    crate::localized::read(&*fs, &path)
                         .filter(|shown| *shown != *name)
                         .map(|shown| (name, Arc::from(shown)))
                 })
@@ -102,7 +125,13 @@ impl Explorer {
             .entries
             .iter()
             .filter_map(|e| {
-                let want = self.localized.names.get(&e.name).cloned();
+                let want = self.localized.names.get(&e.name).cloned().or_else(|| {
+                    if e.is_application() {
+                        e.shown.clone()
+                    } else {
+                        None
+                    }
+                });
                 (e.shown != want).then(|| e.with_shown(want))
             })
             .collect();

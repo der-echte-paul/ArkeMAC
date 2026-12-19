@@ -396,7 +396,9 @@ impl Explorer {
     }
 
     fn open_targets(&mut self, targets: &[(PathBuf, bool)], cx: &mut Context<Self>) {
-        if let [(path, true)] = targets {
+        if let [(path, true)] = targets
+            && Self::opens_as_folder(path, true)
+        {
             self.navigate(path.clone(), arke_core::NavKind::New, cx);
             return;
         }
@@ -404,7 +406,7 @@ impl Explorer {
         // so folders are ignored.
         let files = targets
             .iter()
-            .filter(|(_, is_dir)| !is_dir)
+            .filter(|(path, is_dir)| !Self::opens_as_folder(path, *is_dir))
             .map(|(path, _)| path.clone())
             .collect();
         self.open_files(files, cx);

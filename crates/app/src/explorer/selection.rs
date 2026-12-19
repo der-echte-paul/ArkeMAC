@@ -262,7 +262,9 @@ impl Explorer {
             }
         } else if self.columns_active()
             && let Some(ix) = self.current_cursor()
-            && self.path_at(ix).is_some_and(|(_, is_dir)| is_dir)
+            && self
+                .path_at(ix)
+                .is_some_and(|(path, is_dir)| Self::opens_as_folder(&path, is_dir))
         {
             // Column view: Right enters the folder.
             self.open_index(ix, cx);
@@ -656,7 +658,7 @@ impl Explorer {
             let targets = self.menu_targets();
             let files: Vec<PathBuf> = targets
                 .into_iter()
-                .filter(|(_, is_dir)| !is_dir)
+                .filter(|(path, is_dir)| !Self::opens_as_folder(path, *is_dir))
                 .map(|(path, _)| path)
                 .collect();
             if files.len() > 1 {
@@ -762,6 +764,15 @@ impl Explorer {
         results.hits.get(ix?).cloned()
     }
 
+    /// Opening a bundle uses Launch Services. File operations still need its directory flag.
+    pub(super) fn opens_as_folder(path: &Path, is_dir: bool) -> bool {
+        is_dir
+            && !(cfg!(target_os = "macos")
+                && path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("app")))
+    }
+
     /// Full path of list item `ix` and whether it's a folder.
     pub(super) fn path_at(&self, ix: usize) -> Option<(PathBuf, bool)> {
         if self.search.mode {
@@ -782,6 +793,7 @@ impl Explorer {
         };
         // Just renamed and the list doesn't show the new name yet: it opens under that name
         // once the rename is done.
+        let is_dir = Self::opens_as_folder(&path, is_dir);
         if self.hold_open_for_rename(&path, is_dir) {
             return;
         }

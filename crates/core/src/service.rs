@@ -20,6 +20,23 @@
 //! background costs no thread of its own and nothing while its folder doesn't change, and its
 //! list stays current.
 
+// Only merge in the browser. Filesystem walks (copy, delete, sizes) must always
+// see the real contents of /Applications. Like tree rows, these rows carry a
+// path as their key so joining it to the listing resolves the original bundle.
+#[cfg(target_os = "macos")]
+fn append_system_apps(fs: &dyn Fs, entries: &mut Vec<Entry>) {
+    let dir = Path::new("/System/Applications");
+    let Ok(system) = fs.read_dir(dir) else { return };
+    for mut app in system.flatten().filter(Entry::is_application) {
+        if app.name.starts_with('.') || entries.iter().any(|e| e.sort_key == app.sort_key) {
+            continue;
+        }
+        app.shown = Some(Arc::clone(&app.name));
+        app.name = dir.join(&*app.name).to_string_lossy().into();
+        entries.push(app);
+    }
+}
+
 mod ahead;
 mod watch_hub;
 
@@ -694,6 +711,10 @@ impl Job {
         if !shares && opts.follow_shortcut && self.answered_as_folder_shortcut(markers, &path) {
             return;
         }
+        #[cfg(target_os = "macos")]
+        if path == Path::new("/Applications") {
+            append_system_apps(&*self.fs, &mut entries);
+        }
         if entries.len() >= BIG_LIST {
             entries.shrink_to(entries.len() + ROOM_LEFT);
         }
@@ -994,6 +1015,41 @@ mod tests {
     use crate::fake::FakeFs;
     use crate::fs::RealFs;
     use crate::model::DirModel;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_application_rows_keep_real_paths_and_skip_duplicates() {
+        let fs = FakeFs::new();
+        let folder = |name: &str| Entry::new(name, EntryKind::Dir, 0, None, 0);
+        fs.insert_dir(
+            "/System/Applications",
+            vec![
+                folder("Mail.app"),
+                folder("Tools"),
+                folder("Safari.app"),
+                folder(".Hidden.app"),
+                Entry::new("notes.app", EntryKind::File, 0, None, 0),
+            ],
+        );
+        let mut rows = vec![folder("Safari.app")];
+        append_system_apps(&*fs, &mut rows);
+        assert_eq!(rows.len(), 2);
+        let root = Path::new("/Applications");
+        assert_eq!(
+            root.join(&*rows[0].name),
+            Path::new("/Applications/Safari.app")
+        );
+        assert_eq!(
+            root.join(&*rows[1].name),
+            Path::new("/System/Applications/Mail.app")
+        );
+        assert_eq!(rows[1].shown_name(), "Mail.app");
+        assert!(rows[1].is_dir_like());
+        assert_ne!(
+            crate::format::type_label(&rows[1]),
+            crate::format::type_label(&folder("Tools"))
+        );
+    }
 
     type Events = Arc<Mutex<Vec<IoEvent>>>;
 

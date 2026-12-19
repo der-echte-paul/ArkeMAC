@@ -924,6 +924,8 @@ fn bare_text(path: &Path) -> &[u8] {
 pub(super) const fn known_icon(kf: KnownFolder) -> Icon {
     match kf {
         // A person, not the house: the house is the Home page.
+        #[cfg(target_os = "macos")]
+        KnownFolder::Applications => Icon::ViewGrid,
         KnownFolder::Profile => Icon::KfUser,
         KnownFolder::Desktop => Icon::KfDesktop,
         KnownFolder::Downloads => Icon::KfDownload,

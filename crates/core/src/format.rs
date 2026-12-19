@@ -132,6 +132,9 @@ pub fn from_hex(text: &str) -> Option<Vec<u8>> {
 /// the built-in name. When Arke's language is not Windows' display language ([`set_windows_language`])
 /// extensions in the built-in table keep the built-in, translated name.
 pub fn type_label(entry: &Entry) -> String {
+    if entry.is_application() {
+        return t!("type.application").into_owned();
+    }
     match entry.kind {
         EntryKind::Dir => return t!("type.folder").into_owned(),
         EntryKind::Link { is_dir: true } => return t!("type.folder_link").into_owned(),

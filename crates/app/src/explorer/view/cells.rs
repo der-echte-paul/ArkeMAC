@@ -443,6 +443,8 @@ impl KnownHere {
 /// keeps the plain folder (the user's own folder).
 pub(super) const fn known_glyph(kind: KnownFolder) -> Option<Icon> {
     match kind {
+        #[cfg(target_os = "macos")]
+        KnownFolder::Applications => None,
         KnownFolder::Profile => None,
         KnownFolder::Desktop => Some(Icon::KfDesktop),
         KnownFolder::Downloads => Some(Icon::KfDownload),

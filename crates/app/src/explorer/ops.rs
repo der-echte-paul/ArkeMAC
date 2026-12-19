@@ -2625,6 +2625,7 @@ impl Explorer {
         let leaf = entry
             .shown
             .as_deref()
+            .filter(|_| !entry.is_application())
             .unwrap_or_else(|| arke_core::tree::leaf(&name));
         // With extensions hidden, the box holds only the stem, as in File Explorer, so the
         // extension can't be edited by mistake; it is put back on commit. A shortcut's never
@@ -2823,6 +2824,7 @@ impl Explorer {
             && let Some(shown) = self.view().and_then(|v| {
                 v.iter()
                     .find(|e| e.name == renaming.name)
+                    .filter(|e| !e.is_application())
                     .and_then(|e| e.shown.clone())
             })
         {

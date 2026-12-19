@@ -22,6 +22,22 @@ place.profile:
   it: Cartella utente
   pl: Folder użytkownika
   uk: Папка користувача
+place.applications:
+  en: Applications
+  zh-TW: 應用程式
+  zh-CN: 应用程序
+  de: Programme
+  es: Aplicaciones
+  pt-BR: Aplicativos
+  ja: アプリケーション
+  ru: Программы
+  fr: Applications
+  ko: 응용 프로그램
+  th: แอปพลิเคชัน
+  vi: Ứng dụng
+  it: Applicazioni
+  pl: Aplikacje
+  uk: Програми
 place.desktop:
   en: Desktop
   zh-TW: 桌面

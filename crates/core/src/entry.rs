@@ -251,6 +251,11 @@ impl Entry {
         matches!(self.kind, EntryKind::Dir | EntryKind::Link { is_dir: true })
     }
 
+    /// macOS bundles remain directories for copying and sizing, but open as apps.
+    pub fn is_application(&self) -> bool {
+        cfg!(target_os = "macos") && self.is_dir_like() && self.sort_key.ends_with(".app")
+    }
+
     /// Has the Hidden attribute (ignores the dot-prefix rule; see [`Self::concealed`]).
     pub const fn is_hidden(&self) -> bool {
         self.attributes & FILE_ATTRIBUTE_HIDDEN != 0
