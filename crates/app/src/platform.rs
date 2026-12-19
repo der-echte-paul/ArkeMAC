@@ -44,6 +44,7 @@ mod macos;
 pub(crate) use macos::{
     defer_probe,
     native::{folder_access, preview as native_preview},
+    permissions,
 };
 #[cfg(not(windows))]
 #[cfg_attr(

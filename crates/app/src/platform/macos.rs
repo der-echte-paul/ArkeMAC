@@ -65,6 +65,7 @@ pub(super) mod clipboard;
 pub(super) mod dates;
 pub(super) mod file_ops;
 pub(super) mod native;
+pub(crate) mod permissions;
 
 /// Listing a parent is not consent to enumerate its protected children. Keep
 /// this lexical: even resolving a symlink can contact an unmounted volume.

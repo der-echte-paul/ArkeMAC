@@ -14,6 +14,43 @@ static const NSSearchPathDirectory folders[] = {
     NSPicturesDirectory, NSMusicDirectory, NSMoviesDirectory
 };
 
+// A snapshot, not an authorization token. Reading one never touches the folder.
+static NSString *resultKey(size_t index) {
+    return [NSString stringWithFormat:@"ArkeFolderCheck-%lu", (unsigned long)folders[index]];
+}
+
+void arke_record_folder(size_t index, int error) {
+    if (index >= sizeof(folders) / sizeof(*folders)) return;
+    [NSUserDefaults.standardUserDefaults setObject:@{
+        @"error": @(error), @"time": @((uint64_t)NSDate.date.timeIntervalSince1970)
+    } forKey:resultKey(index)];
+}
+
+uint64_t arke_last_folder_check(size_t index, int *error) {
+    if (index >= sizeof(folders) / sizeof(*folders)) return 0;
+    NSDictionary *snapshot = [NSUserDefaults.standardUserDefaults dictionaryForKey:resultKey(index)];
+    *error = [snapshot[@"error"] intValue];
+    return [snapshot[@"time"] unsignedLongLongValue];
+}
+
+int arke_check_folder(size_t index) {
+    if (index >= sizeof(folders) / sizeof(*folders)) return EINVAL;
+    @autoreleasepool {
+        NSURL *url = [NSFileManager.defaultManager URLsForDirectory:folders[index]
+            inDomains:NSUserDomainMask].firstObject;
+        // Do not create missing folders, request write access or retain any names.
+        DIR *dir = url ? opendir(url.fileSystemRepresentation) : NULL;
+        int error = url ? errno : ENOENT;
+        if (dir) {
+            errno = 0;
+            error = readdir(dir) ? 0 : errno;
+            closedir(dir);
+        }
+        arke_record_folder(index, error);
+        return error;
+    }
+}
+
 static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
     NSTextField *field = [NSTextField wrappingLabelWithString:text];
     field.frame = bounds;
@@ -125,16 +162,7 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
     for (NSButton *button in self.checks) button.enabled = NO;
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         @autoreleasepool {
-            NSURL *url = [NSFileManager.defaultManager URLsForDirectory:folders[index]
-                inDomains:NSUserDomainMask].firstObject;
-            // Do not create missing folders, request write access or retain any names.
-            DIR *dir = url ? opendir(url.fileSystemRepresentation) : NULL;
-            int error = url ? errno : ENOENT;
-            if (dir) {
-                errno = 0;
-                error = readdir(dir) ? 0 : errno;
-                closedir(dir);
-            }
+            int error = arke_check_folder(index);
             dispatch_async(dispatch_get_main_queue(), ^{
                 if (!error) {
                     status.stringValue = de ? @"Lesbar" : @"Readable";

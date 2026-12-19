@@ -291,6 +291,10 @@ impl Explorer {
                 self.hidden_count = hidden_count;
                 self.showing_cached = cached;
                 if complete {
+                    #[cfg(target_os = "macos")]
+                    if !cached {
+                        crate::platform::permissions::listed(&path, true);
+                    }
                     self.refresh_landed(generation, cx);
                     self.last_timing = Some(timing);
                     if self.metrics.first_listing.is_none() {
@@ -329,6 +333,8 @@ impl Explorer {
                 error,
                 kind,
             } if generation == current => {
+                #[cfg(target_os = "macos")]
+                crate::platform::permissions::listed(&path, false);
                 self.list_failed(path, error, kind, cx);
             }
             IoEvent::Delta { generation, delta } if generation == current => {
