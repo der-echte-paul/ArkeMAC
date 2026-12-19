@@ -65,3 +65,19 @@ pub(super) fn backup(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
         cx,
     )
 }
+
+#[cfg(target_os = "macos")]
+pub(super) fn folder_access(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
+    card(
+        Icon::Folder,
+        t!("settings.mac_folder_access"),
+        Some(t!("settings.mac_folder_access_desc")),
+        super::rows::text_button(
+            "mac-folder-access",
+            t!("settings.mac_folder_access_open"),
+            |_, _, _| {
+                crate::platform::folder_access(false);
+            },
+        ),
+    )
+}

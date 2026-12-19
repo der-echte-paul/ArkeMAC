@@ -714,6 +714,10 @@ fn app_main(mut args: Args) {
                 resident::enter(cx);
             }
         }
+        #[cfg(target_os = "macos")]
+        if first_window_opened && !background && !benchmarking {
+            platform::folder_access(true);
+        }
         if !benchmarking {
             prewarm_shell_host();
             // What the system drive's Recycle Bin holds, for the first delete (#379).

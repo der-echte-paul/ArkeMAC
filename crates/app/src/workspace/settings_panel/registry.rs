@@ -528,6 +528,23 @@ pub(super) static ROWS: &[Row] = &[
         &general::language_options(),
         &s.language
     ))),
+    #[cfg(target_os = "macos")]
+    Row::new(
+        (P::General, G::GeneralTop, 20),
+        "mac-folder-access",
+        "settings.mac_folder_access",
+        general::folder_access,
+    )
+    .words(&[
+        "macOS",
+        "privacy",
+        "Datenschutz",
+        "Zugriffsrechte",
+        "Downloads",
+        "Schreibtisch",
+        "Bilder",
+        "Dokumente",
+    ]),
     Row::new(
         (P::General, G::Startup, 10),
         "autostart",

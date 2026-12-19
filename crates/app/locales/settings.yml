@@ -3573,6 +3573,15 @@ settings.folders_mixed:
   it: Mescolate ai file
   pl: Wymieszane z plikami
   uk: Разом із файлами
+settings.mac_folder_access:
+  en: Folder access
+  de: Ordnerzugriff
+settings.mac_folder_access_desc:
+  en: Check access to personal folders and open macOS privacy settings.
+  de: Zugriff auf persönliche Ordner prüfen und die macOS-Datenschutzeinstellungen öffnen.
+settings.mac_folder_access_open:
+  en: Manage…
+  de: Verwalten …
 settings.language:
   en: "Language"
   zh-TW: "語言"

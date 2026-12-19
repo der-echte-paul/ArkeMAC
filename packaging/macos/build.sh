@@ -35,6 +35,9 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>$version</string>
     <key>CFBundleVersion</key><string>$version</string>
+    <key>NSDesktopFolderUsageDescription</key><string>Arke benötigt Zugriff, um Dateien auf dem Schreibtisch anzuzeigen und zu verwalten.</string>
+    <key>NSDocumentsFolderUsageDescription</key><string>Arke benötigt Zugriff, um Dateien im Ordner Dokumente anzuzeigen und zu verwalten.</string>
+    <key>NSDownloadsFolderUsageDescription</key><string>Arke benötigt Zugriff, um Dateien im Ordner Downloads anzuzeigen und zu verwalten.</string>
     <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST

@@ -287,8 +287,11 @@ fn main() {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         let source = "src/platform/macos/native.m";
         println!("cargo:rerun-if-changed={source}");
+        let access = "src/platform/macos/access.m";
+        println!("cargo:rerun-if-changed={access}");
         cc::Build::new()
             .file(source)
+            .file(access)
             .flag("-fobjc-arc")
             .compile("arke_macos");
         for framework in ["AppKit", "Quartz", "UniformTypeIdentifiers"] {

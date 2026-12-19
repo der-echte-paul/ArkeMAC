@@ -6,7 +6,13 @@ use arke_core::thumbs::Thumbnail;
 use objc2::rc::autoreleasepool;
 use objc2_foundation::{NSFileManager, NSVolumeEnumerationOptions};
 
+pub(crate) fn folder_access(automatic: bool) {
+    // SAFETY: AppKit creates the window asynchronously on the main queue.
+    unsafe { arke_folder_access(automatic, rust_i18n::locale().starts_with("de")) }
+}
+
 unsafe extern "C" {
+    fn arke_folder_access(automatic: bool, german: bool);
     fn arke_local_volume(path: *const c_char) -> bool;
     fn arke_icon(name: *const c_char, by_type: bool, side: u32, pixels: *mut u8) -> bool;
     fn arke_preview(paths: *const *const c_char, count: usize) -> bool;
