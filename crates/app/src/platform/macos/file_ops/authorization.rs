@@ -63,9 +63,92 @@ pub(super) fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
         .then(|| PathBuf::from(result)))
 }
 
+const AUTHORIZE: &str = include_str!("authorize.applescript");
+const TRANSFER: &str = include_str!("transfer.applescript");
+
+fn request(source: &Path, target: &Path, verb: &str, title: &str) -> Result<(), ShellError> {
+    let prompt = format!("Arke — {title}");
+    script(
+        AUTHORIZE,
+        &[
+            &prompt,
+            TRANSFER,
+            verb,
+            source.to_str().ok_or_else(invalid)?,
+            target.to_str().ok_or_else(invalid)?,
+        ],
+    )?;
+    Ok(())
+}
+
+pub(super) fn transfer(source: &Path, target: &Path, moving: bool) -> Result<(), ShellError> {
+    let (verb, title) = if moving {
+        (
+            "move",
+            rust_i18n::t!("elevate.title_move", place = target.display()),
+        )
+    } else {
+        (
+            "copy",
+            rust_i18n::t!("elevate.title_copy", place = target.display()),
+        )
+    };
+    request(
+        source,
+        target,
+        verb,
+        &format!("{title}\n{}", source.display()),
+    )
+}
+
+pub(super) fn create(target: &Path, folder: bool) -> Result<(), ShellError> {
+    // Stage as the current user so the new item is writable by its creator.
+    // Moving with FileManager also keeps create_new's exclusive destination.
+    let staging = tempfile::tempdir()?;
+    let item = staging.path().join("item");
+    let parent = target.parent().ok_or_else(invalid)?;
+    let title = if folder {
+        std::fs::create_dir(&item)?;
+        rust_i18n::t!("elevate.title_new_folder", place = parent.display())
+    } else {
+        std::fs::File::create_new(&item)?;
+        rust_i18n::t!("elevate.title_new_file", place = parent.display())
+    };
+    request(
+        &item,
+        target,
+        "move",
+        &format!("{title}\n{}", target.display()),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn helper_preserves_names_and_never_replaces_existing_items() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("a ' $(echo bad) ü");
+        let copy = tmp.path().join("b & c");
+        let target = tmp.path().join("destination");
+        std::fs::write(&source, "original").unwrap();
+        let run = |verb, src: &Path, dst: &Path| {
+            script(
+                TRANSFER,
+                &[verb, src.to_str().unwrap(), dst.to_str().unwrap()],
+            )
+        };
+        run("copy", &source, &copy).unwrap();
+        std::fs::write(&source, "changed").unwrap();
+        assert!(run("copy", &source, &copy).is_err());
+        assert!(run("move", &source, &copy).is_err());
+        assert!(run("delete", &source, &copy).is_err());
+        run("move", &copy, &target).unwrap();
+        assert!(!copy.exists());
+        assert_eq!(std::fs::read(&target).unwrap(), b"original");
+        assert_eq!(std::fs::read(&source).unwrap(), b"changed");
+    }
 
     #[test]
     fn only_a_local_permission_denial_retries_once() {

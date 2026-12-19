@@ -61,12 +61,45 @@ fn transfer(source: &Path, target: &Path, moving: bool) -> Result<(), ShellError
             return Err(io::Error::other(rust_i18n::t!("fail.into_itself").into_owned()).into());
         }
     }
-    if moving {
+    let status = if moving {
         manager.moveItemAtURL_toURL_error(&from, &to)
     } else {
         manager.copyItemAtURL_toURL_error(&from, &to)
     }
-    .map_err(error)
+    .map_err(error);
+    authorization::retry(status, &[source, target], || {
+        authorization::transfer(source, target, moving)
+    })
+}
+
+fn create(target: &Path, folder: bool) -> Result<(), ShellError> {
+    let status = if folder {
+        fs::create_dir(target)
+    } else {
+        fs::File::create_new(target).map(drop)
+    };
+    authorization::retry(status.map_err(Into::into), &[target], || {
+        authorization::create(target, folder)
+    })
+}
+
+fn restore_parent(parent: &Path) -> Result<(), ShellError> {
+    if let Err(e) = fs::create_dir_all(parent) {
+        if e.kind() != io::ErrorKind::PermissionDenied {
+            return Err(e.into());
+        }
+        let mut missing = Vec::new();
+        for dir in parent.ancestors() {
+            if dir.try_exists()? {
+                break;
+            }
+            missing.push(dir);
+        }
+        for dir in missing.into_iter().rev() {
+            create(dir, true)?;
+        }
+    }
+    Ok(())
 }
 
 fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
@@ -216,11 +249,7 @@ impl Batch<'_> {
             FileOp::Delete { recycle: false, .. } => return Err(ShellError::Unsupported),
             FileOp::NewFolder { parent, name } | FileOp::NewFile { parent, name } => {
                 let target = child(parent, name)?;
-                if matches!(plan.op, FileOp::NewFolder { .. }) {
-                    fs::create_dir(&target)?;
-                } else {
-                    fs::File::create_new(&target)?;
-                }
+                create(&target, matches!(plan.op, FileOp::NewFolder { .. }))?;
                 self.removed.push(target);
                 self.done();
             }
@@ -271,7 +300,7 @@ pub(crate) fn undo(undo: &Undo, progress: &OpProgress) -> Result<OpOutcome, Shel
                     let item = &items[i];
                     let target = child(&item.parent, &item.name)?;
                     // A merged move may have removed the now-empty source directories.
-                    fs::create_dir_all(&item.parent)?;
+                    restore_parent(&item.parent)?;
                     transfer(Path::new(&item.now), &target, true)?;
                 }
             }
