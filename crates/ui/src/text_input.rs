@@ -96,6 +96,18 @@ const CONTEXT: &str = "TextInput";
 /// Binds the text box's keys (in its `TextInput` key context).
 pub fn bind_keys(cx: &mut App) {
     let ctx = Some(CONTEXT);
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-a", SelectAll, ctx),
+        KeyBinding::new("cmd-c", Copy, ctx),
+        KeyBinding::new("cmd-x", Cut, ctx),
+        KeyBinding::new("cmd-v", Paste, ctx),
+        KeyBinding::new("cmd-z", Undo, ctx),
+        // Never dispatch file actions while editing a name or path.
+        KeyBinding::new("cmd-backspace", gpui::NoAction, ctx),
+        KeyBinding::new("cmd-alt-v", gpui::NoAction, ctx),
+        KeyBinding::new("cmd-shift-z", gpui::NoAction, ctx),
+    ]);
     cx.bind_keys([
         KeyBinding::new("backspace", Backspace, ctx),
         KeyBinding::new("delete", Delete, ctx),

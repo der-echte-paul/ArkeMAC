@@ -53,6 +53,9 @@ tar.workspace = true
 # GPUI's macOS backend uses a no-op text system without font-kit.
 [target.'cfg(target_os = "macos")'.dependencies]
 gpui_platform = { workspace = true, features = ["font-kit"] }
+objc2 = "0.6.5"
+objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSArray", "NSError", "NSFileManager", "NSString", "NSURL"] }
+objc2-app-kit = { version = "0.3.2", default-features = false, features = ["std", "NSPasteboard", "NSPasteboardItem"] }
 
 # GPUI's Linux platform: without a window system it runs headless and opens no window.
 [target.'cfg(target_os = "linux")'.dependencies]

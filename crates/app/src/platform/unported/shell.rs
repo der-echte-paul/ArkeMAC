@@ -1,4 +1,4 @@
-//! Shared fallback shell. macOS supplies places and Finder integration.
+//! Shared fallback shell. macOS supplies places, file operations and clipboard integration.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -45,10 +45,82 @@ impl Shell for SystemShell {
         utc_text(time)
     }
 
+    #[cfg(target_os = "macos")]
+    fn file_op(&self, op: &FileOp, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
+        self.file_op_undoable(op, owner).0
+    }
+
+    #[cfg(target_os = "macos")]
+    fn file_op_undoable(
+        &self,
+        op: &FileOp,
+        owner: Option<WindowRef>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        self.file_op_tracked(op, owner, &Arc::default())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn file_op_tracked(
+        &self,
+        op: &FileOp,
+        owner: Option<WindowRef>,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        self.file_op_settled(&SettledOp::unchecked(op.clone()), owner, progress)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn file_op_settled(
+        &self,
+        op: &SettledOp,
+        _owner: Option<WindowRef>,
+        progress: &Arc<OpProgress>,
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+        macos::file_ops::run(op, progress)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn undo(&self, undo: &Undo, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
+        self.undo_tracked(undo, owner, &Arc::default())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn undo_tracked(
+        &self,
+        undo: &Undo,
+        _owner: Option<WindowRef>,
+        progress: &Arc<OpProgress>,
+    ) -> Result<OpOutcome, ShellError> {
+        macos::file_ops::undo(undo, progress)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn set_clipboard_files(&self, files: &ClipboardFiles) -> Result<u32, ShellError> {
+        macos::clipboard::set(files)
+    }
+    #[cfg(target_os = "macos")]
+    fn clipboard_files(&self) -> Result<Option<(ClipboardFiles, u32)>, ShellError> {
+        macos::clipboard::get()
+    }
+    #[cfg(target_os = "macos")]
+    fn clear_clipboard_if(&self, seq: u32) {
+        macos::clipboard::clear(seq)
+    }
+    #[cfg(target_os = "macos")]
+    fn clipboard_seq(&self) -> u32 {
+        macos::clipboard::seq()
+    }
+    #[cfg(target_os = "macos")]
+    fn clipboard_has_files(&self) -> bool {
+        macos::clipboard::has_files()
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn file_op(&self, _op: &FileOp, _owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
         Err(ShellError::Unsupported)
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn file_op_settled(
         &self,
         _op: &SettledOp,
@@ -58,20 +130,25 @@ impl Shell for SystemShell {
         (Err(ShellError::Unsupported), None)
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn set_clipboard_files(&self, _files: &ClipboardFiles) -> Result<u32, ShellError> {
         Err(ShellError::Unsupported)
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn clipboard_files(&self) -> Result<Option<(ClipboardFiles, u32)>, ShellError> {
         Ok(None)
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn clear_clipboard_if(&self, _seq: u32) {}
 
+    #[cfg(not(target_os = "macos"))]
     fn clipboard_seq(&self) -> u32 {
         0
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn clipboard_has_files(&self) -> bool {
         false
     }

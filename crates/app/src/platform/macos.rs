@@ -57,3 +57,6 @@ pub(super) fn open(path: &Path, select: bool) -> Result<(), ShellError> {
     }
     Ok(())
 }
+
+pub(super) mod clipboard;
+pub(super) mod file_ops;

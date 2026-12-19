@@ -256,6 +256,18 @@ pub(crate) use super::windows::set_file_times;
 #[cfg(all(target_os = "linux", test))]
 pub(crate) use super::port::sys::set_file_times;
 
+#[cfg(all(target_os = "macos", test))]
+pub(crate) fn set_file_times(
+    path: &std::path::Path,
+    when: std::time::SystemTime,
+) -> std::io::Result<()> {
+    std::fs::File::open(path)?.set_times(
+        std::fs::FileTimes::new()
+            .set_accessed(when)
+            .set_modified(when),
+    )
+}
+
 // The HTTP transport for WebDAV (`None`: there is none here; why is logged)
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::webdav_transport;

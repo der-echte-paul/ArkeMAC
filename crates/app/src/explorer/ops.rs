@@ -38,6 +38,7 @@ actions!(
         CopyFiles,
         CutFiles,
         PasteFiles,
+        MoveHere,
         DeleteFiles,
         DeletePermanently,
         RenameFile,
@@ -55,6 +56,15 @@ pub(crate) fn bind_keys(cx: &mut App) {
     // Bound at the Explorer level so text inputs (filter, path bar) handle their own Ctrl+C/V and
     // Delete first; deeper contexts take precedence.
     let root = Some("Explorer");
+    #[cfg(target_os = "macos")]
+    cx.bind_keys([
+        KeyBinding::new("cmd-c", CopyFiles, root),
+        KeyBinding::new("cmd-x", CutFiles, root),
+        KeyBinding::new("cmd-v", PasteFiles, root),
+        KeyBinding::new("cmd-alt-v", MoveHere, root),
+        KeyBinding::new("cmd-backspace", DeleteFiles, root),
+        KeyBinding::new("cmd-shift-n", NewFolder, root),
+    ]);
     cx.bind_keys([
         KeyBinding::new("ctrl-c", CopyFiles, root),
         KeyBinding::new("ctrl-x", CutFiles, root),
@@ -77,6 +87,11 @@ pub(crate) fn bind_keys(cx: &mut App) {
     // hands them to its active pane there (`workspace/render.rs`).
     for place in UNDO_CONTEXTS {
         let place = Some(*place);
+        #[cfg(target_os = "macos")]
+        cx.bind_keys([
+            KeyBinding::new("cmd-z", UndoFileOp, place),
+            KeyBinding::new("cmd-shift-z", RedoFileOp, place),
+        ]);
         cx.bind_keys([
             KeyBinding::new("ctrl-z", UndoFileOp, place),
             KeyBinding::new("ctrl-y", RedoFileOp, place),
@@ -1931,13 +1946,29 @@ impl Explorer {
         self.paste_into(dest, cx);
     }
 
+    /// Finder's Option-Command-V moves even when the clipboard was populated with Copy.
+    pub(super) fn move_here(&mut self, _: &MoveHere, _: &mut Window, cx: &mut Context<Self>) {
+        if let Some(dest) = self.current_path().map(PathBuf::from) {
+            self.paste_with_mode(dest, true, cx);
+        }
+    }
+
     /// Pastes the clipboard's files (or a picture or text, as a new file) into `dest`: the folder
     /// shown, or one of its folders from that folder's menu (#1087).
     pub(crate) fn paste_into(&mut self, dest: PathBuf, cx: &mut Context<Self>) {
+        self.paste_with_mode(dest, false, cx);
+    }
+
+    pub(super) fn paste_with_mode(
+        &mut self,
+        dest: PathBuf,
+        move_here: bool,
+        cx: &mut Context<Self>,
+    ) {
         if self.refused_in_archive(&dest, cx) {
             return;
         }
-        if Self::paste_after_copying(&dest, cx) {
+        if Self::paste_after_copying(&dest, move_here, cx) {
             return;
         }
         // Items cut on the Recycle Bin page, still what the clipboard holds: moved out of the
@@ -1992,13 +2023,16 @@ impl Explorer {
                 }
                 // Cut and pasted back into the same folder: nothing to do.
                 Ok(Some((files, _)))
-                    if files.cut && files.paths.iter().all(|p| p.parent() == Some(&*dest)) =>
+                    if (move_here || files.cut)
+                        && files.paths.iter().all(|p| p.parent() == Some(&*dest)) =>
                 {
                     Ok(OpOutcome::Done)
                 }
                 // Copied files not there, a virtual machine's (#678): see `paste_not_there`.
                 Ok(Some((files, _)))
-                    if !files.cut && files.paths.iter().any(|p| absent(&*env.fs, p)) =>
+                    if !move_here
+                        && !files.cut
+                        && files.paths.iter().any(|p| absent(&*env.fs, p)) =>
                 {
                     verb = "op.copy";
                     let paste = if in_archive(&dest) {
@@ -2010,7 +2044,7 @@ impl Explorer {
                 }
                 Ok(Some((files, seq))) => {
                     follow.pasting(&files.paths);
-                    let cut = files.cut;
+                    let cut = move_here || files.cut;
                     // Kept until they are copied.
                     let late = super::late_files::fetch(&files.paths, &progress.cancel);
                     let op = if cut {

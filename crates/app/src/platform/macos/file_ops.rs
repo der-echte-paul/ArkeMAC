@@ -1,0 +1,358 @@
+//! Native copies preserve macOS metadata. FileManager refuses existing destinations.
+//! Never fall back to permanent deletion when the system trash is unavailable.
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
+
+use crate::shell::{FileOp, Landing, OpOutcome, OpProgress, PutBack, SettledOp, ShellError, Undo};
+use objc2::rc::{Retained, autoreleasepool};
+use objc2_foundation::{NSError, NSFileManager, NSURL};
+
+fn invalid() -> ShellError {
+    io::Error::from(io::ErrorKind::InvalidInput).into()
+}
+fn url(path: &Path) -> Result<Retained<NSURL>, ShellError> {
+    if !path.is_absolute() || path.file_name().is_none() {
+        return Err(invalid());
+    }
+    NSURL::from_file_path(path).ok_or_else(invalid)
+}
+fn error(e: Retained<NSError>) -> ShellError {
+    io::Error::other(e.localizedDescription().to_string()).into()
+}
+fn child(parent: &Path, name: &str) -> Result<PathBuf, ShellError> {
+    if Path::new(name).file_name() != Some(name.as_ref()) {
+        return Err(invalid());
+    }
+    Ok(parent.join(name))
+}
+fn back(source: &Path, now: &Path) -> Result<PutBack, ShellError> {
+    Ok(PutBack {
+        parent: source.parent().ok_or_else(invalid)?.to_owned(),
+        name: source
+            .file_name()
+            .and_then(|n| n.to_str())
+            .ok_or_else(invalid)?
+            .to_owned(),
+        now: now.to_str().ok_or_else(invalid)?.to_owned(),
+    })
+}
+fn transfer(source: &Path, target: &Path, moving: bool) -> Result<(), ShellError> {
+    let manager = NSFileManager::defaultManager();
+    let from = url(source)?;
+    let to = url(target)?;
+    if fs::symlink_metadata(source)?.is_dir() {
+        let parent = target.parent().ok_or_else(invalid)?.canonicalize()?;
+        if parent.starts_with(source.canonicalize()?) {
+            return Err(io::Error::other(rust_i18n::t!("fail.into_itself").into_owned()).into());
+        }
+    }
+    if moving {
+        manager.moveItemAtURL_toURL_error(&from, &to)
+    } else {
+        manager.copyItemAtURL_toURL_error(&from, &to)
+    }
+    .map_err(error)
+}
+
+fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
+    let mut result = None;
+    NSFileManager::defaultManager()
+        .trashItemAtURL_resultingItemURL_error(&*url(path)?, Some(&mut result))
+        .map_err(error)?;
+    Ok(result.and_then(|url| url.to_file_path()))
+}
+
+fn duplicate(source: &Path) -> Result<PathBuf, ShellError> {
+    let stem = source
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .ok_or_else(invalid)?;
+    let ext = source
+        .extension()
+        .map(|s| format!(".{}", s.to_string_lossy()))
+        .unwrap_or_default();
+    for n in 2..=10000 {
+        let path = source.with_file_name(format!("{stem} {n}{ext}"));
+        match fs::symlink_metadata(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(path),
+            Err(e) => return Err(e.into()),
+            Ok(_) => {}
+        }
+    }
+    Err(io::Error::from(io::ErrorKind::AlreadyExists).into())
+}
+
+struct Batch<'a> {
+    progress: &'a OpProgress,
+    removed: Vec<PathBuf>,
+    moved: Vec<PutBack>,
+}
+impl Batch<'_> {
+    fn step(&self) -> bool {
+        self.progress.wait_if_paused();
+        !self.progress.cancel.load(Ordering::Acquire)
+    }
+    fn done(&self) {
+        self.progress.work_done.fetch_add(1, Ordering::Relaxed);
+        self.progress.done.fetch_add(1, Ordering::Relaxed);
+    }
+    fn rename(&mut self, source: &Path, name: &str) -> Result<(), ShellError> {
+        let target = child(source.parent().ok_or_else(invalid)?, name)?;
+        if source != target {
+            let item = back(source, &target)?;
+            transfer(source, &target, true)?;
+            self.moved.push(item);
+        }
+        self.done();
+        Ok(())
+    }
+    fn run(&mut self, plan: &SettledOp) -> Result<OpOutcome, ShellError> {
+        if !self.step() {
+            return Ok(OpOutcome::Cancelled);
+        }
+        let total = match &plan.op {
+            FileOp::Copy { .. } | FileOp::Move { .. } => plan.items.len(),
+            FileOp::RenameMany { items } => items.len(),
+            FileOp::Delete { paths, .. } => paths.len(),
+            _ => 1,
+        };
+        self.progress
+            .work_total
+            .store(total as u64, Ordering::Relaxed);
+        match &plan.op {
+            FileOp::Copy { .. } | FileOp::Move { .. } => {
+                for item in &plan.items {
+                    if !self.step() {
+                        return Ok(OpOutcome::Cancelled);
+                    }
+                    let src = &item.source;
+                    let dest = match &item.landing {
+                        Landing::Duplicate if !plan.is_move() => duplicate(src)?,
+                        Landing::Renamed(name) => child(&item.folder, name)?,
+                        _ => item.target().ok_or_else(invalid)?,
+                    };
+                    let undo = plan.is_move().then(|| back(src, &dest)).transpose()?;
+                    let mut previous = None;
+                    if item.landing == Landing::Replaces {
+                        let meta = fs::symlink_metadata(&dest)?;
+                        let found = arke_platform::types::Found {
+                            is_dir: meta.is_dir(),
+                            size: meta.len(),
+                            modified: meta.modified().ok(),
+                        };
+                        if src == &dest
+                            || !meta.is_file()
+                            || !plan
+                                .replaced
+                                .iter()
+                                .any(|seen| seen.path == dest && seen.is(&found))
+                        {
+                            return Err(io::Error::from(io::ErrorKind::AlreadyExists).into());
+                        }
+                        previous = trash(&dest)?;
+                    }
+                    if let Err(e) = transfer(src, &dest, plan.is_move()) {
+                        if let Some(old) = previous {
+                            transfer(&old, &dest, true)?;
+                        }
+                        return Err(e);
+                    }
+                    if let Some(undo) = undo {
+                        self.moved.push(undo)
+                    } else {
+                        self.removed.push(dest)
+                    }
+                    self.done();
+                }
+                if plan.is_move() {
+                    for empty in &plan.emptied {
+                        // Only empty merge sources may disappear. A skipped item keeps its parent.
+                        let _ = fs::remove_dir(empty);
+                    }
+                }
+            }
+            FileOp::Rename { path, new_name } => self.rename(path, new_name)?,
+            FileOp::RenameMany { items } => {
+                for (path, name) in items {
+                    if !self.step() {
+                        return Ok(OpOutcome::Cancelled);
+                    }
+                    self.rename(path, name)?;
+                }
+            }
+            FileOp::Delete {
+                paths,
+                recycle: true,
+            } => {
+                for path in paths {
+                    if !self.step() {
+                        return Ok(OpOutcome::Cancelled);
+                    }
+                    if let Some(now) = trash(path)? {
+                        self.moved.push(back(path, &now)?);
+                    }
+                    self.done();
+                }
+            }
+            FileOp::Delete { recycle: false, .. } => return Err(ShellError::Unsupported),
+            FileOp::NewFolder { parent, name } | FileOp::NewFile { parent, name } => {
+                let target = child(parent, name)?;
+                if matches!(plan.op, FileOp::NewFolder { .. }) {
+                    fs::create_dir(&target)?;
+                } else {
+                    fs::File::create_new(&target)?;
+                }
+                self.removed.push(target);
+                self.done();
+            }
+        }
+        Ok(OpOutcome::Done)
+    }
+}
+pub(crate) fn run(
+    plan: &SettledOp,
+    progress: &OpProgress,
+) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
+    autoreleasepool(|_| {
+        let mut batch = Batch {
+            progress,
+            removed: vec![],
+            moved: vec![],
+        };
+        let result = batch.run(plan);
+        let undo = if batch.moved.is_empty() {
+            Undo::Remove(batch.removed)
+        } else {
+            Undo::PutBack(batch.moved)
+        };
+        (result, (!undo.is_empty()).then_some(undo))
+    })
+}
+pub(crate) fn undo(undo: &Undo, progress: &OpProgress) -> Result<OpOutcome, ShellError> {
+    autoreleasepool(|_| {
+        for i in (0..undo.len()).rev() {
+            progress.wait_if_paused();
+            if progress.cancel.load(Ordering::Acquire) {
+                return Ok(OpOutcome::Cancelled);
+            }
+            match undo {
+                Undo::Remove(paths) => {
+                    trash(&paths[i])?;
+                }
+                Undo::PutBack(items) => {
+                    let item = &items[i];
+                    let target = child(&item.parent, &item.name)?;
+                    // A merged move may have removed the now-empty source directories.
+                    fs::create_dir_all(&item.parent)?;
+                    transfer(Path::new(&item.now), &target, true)?;
+                }
+            }
+            progress.done.fetch_add(1, Ordering::Relaxed);
+        }
+        Ok(OpOutcome::Done)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::SystemShell;
+    use crate::shell::Shell;
+
+    fn perform(op: FileOp) -> Undo {
+        let (status, undo) = SystemShell.file_op_undoable(&op, None);
+        assert_eq!(status.unwrap(), OpOutcome::Done);
+        undo.unwrap()
+    }
+    #[test]
+    fn copy_move_rename_and_undo() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("Quelle");
+        let dest = tmp.path().join("Ziel");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&dest).unwrap();
+        fs::write(source.join("a.txt"), "abc").unwrap();
+        std::os::unix::fs::symlink("a.txt", source.join("link")).unwrap();
+        perform(FileOp::Copy {
+            sources: vec![source.clone()],
+            dest: dest.clone(),
+        });
+        let copied = dest.join("Quelle");
+        assert_eq!(
+            fs::read_link(copied.join("link")).unwrap(),
+            Path::new("a.txt")
+        );
+        let renamed = perform(FileOp::Rename {
+            path: copied.clone(),
+            new_name: "Andere".into(),
+        });
+        assert!(dest.join("Andere/a.txt").exists());
+        SystemShell.undo(&renamed, None).unwrap();
+        let moved = perform(FileOp::Move {
+            sources: vec![copied.join("a.txt")],
+            dest: tmp.path().to_owned(),
+        });
+        assert!(!copied.join("a.txt").exists());
+        assert_eq!(fs::read(tmp.path().join("a.txt")).unwrap(), b"abc");
+        SystemShell.undo(&moved, None).unwrap();
+        assert_eq!(fs::read(copied.join("a.txt")).unwrap(), b"abc");
+        perform(FileOp::Copy {
+            sources: vec![source.join("a.txt")],
+            dest: source.clone(),
+        });
+        assert_eq!(fs::read(source.join("a 2.txt")).unwrap(), b"abc");
+    }
+    #[test]
+    fn refuse_overwrite_recursion_and_cancellation() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("source");
+        fs::create_dir(&source).unwrap();
+        fs::write(source.join("x"), "first").unwrap();
+        fs::write(tmp.path().join("x"), "other").unwrap();
+        for op in [
+            FileOp::Move {
+                sources: vec![source.join("x")],
+                dest: tmp.path().to_owned(),
+            },
+            FileOp::Copy {
+                sources: vec![source.clone()],
+                dest: source.clone(),
+            },
+            FileOp::Rename {
+                path: source.join("x"),
+                new_name: "../oops".into(),
+            },
+            FileOp::Delete {
+                paths: vec![source.clone()],
+                recycle: false,
+            },
+        ] {
+            assert!(SystemShell.file_op(&op, None).is_err());
+        }
+        let progress = OpProgress::default();
+        progress.request_cancel();
+        let plan = SettledOp::plain(FileOp::Rename {
+            path: source.join("x"),
+            new_name: "y".into(),
+        });
+        assert_eq!(run(&plan, &progress).0.unwrap(), OpOutcome::Cancelled);
+        assert_eq!(fs::read(source.join("x")).unwrap(), b"first");
+        assert_eq!(fs::read(tmp.path().join("x")).unwrap(), b"other");
+    }
+    #[test]
+    #[ignore = "moves a temporary test file to the actual macOS Trash and restores it"]
+    fn trash_and_restore() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("Arke-Trash-Test.txt");
+        fs::write(&file, "trash test").unwrap();
+        let restore = perform(FileOp::Delete {
+            paths: vec![file.clone()],
+            recycle: true,
+        });
+        assert!(!file.exists());
+        SystemShell.undo(&restore, None).unwrap();
+        assert_eq!(fs::read(file).unwrap(), b"trash test");
+    }
+}

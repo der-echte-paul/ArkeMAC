@@ -45,8 +45,10 @@ const TAB_STOPS: &[&str] = &[
 /// Command palette rows for recently run commands.
 const RECENT_MAX: usize = 8;
 
-/// The system the keys are spelled for (Arke runs on Windows only).
-const OS: OperatingSystem = OperatingSystem::Windows;
+#[cfg(target_os = "macos")]
+pub(crate) const OS: OperatingSystem = OperatingSystem::Mac;
+#[cfg(not(target_os = "macos"))]
+pub(crate) const OS: OperatingSystem = OperatingSystem::Windows;
 
 pub(crate) struct Command {
     /// Stable name, stored in settings.
@@ -90,13 +92,13 @@ impl Command {
 }
 
 macro_rules! command {
-    (@make $files:expr, $id:literal, $contexts:expr, [$($key:literal),*], also [$($also:literal),*], $action:expr) => {
+    (@make $files:expr, $id:literal, $contexts:expr, [$($key:tt)*], also [$($also:literal),*], $action:expr) => {
         Command {
             id: $id,
             // Braces: the locale key check reads `t!(` at the end of `concat!(` as a lookup.
             name: concat! { "cmd.", $id },
             contexts: $contexts,
-            keys: &[$($key),*],
+            keys: &[$($key)*],
             also: &[$($also),*],
             changes_files: $files,
             global: false,
@@ -104,14 +106,14 @@ macro_rules! command {
         }
     };
     // A command that changes files (`Command::changes_files`).
-    (files $id:literal, $contexts:expr, [$($key:literal),*], $action:expr) => {
-        command!(@make true, $id, $contexts, [$($key),*], also [], $action)
+    (files $id:literal, $contexts:expr, [$($key:tt)*], $action:expr) => {
+        command!(@make true, $id, $contexts, [$($key)*], also [], $action)
     };
-    ($id:literal, $contexts:expr, [$($key:literal),*], also [$($also:literal),*], $action:expr) => {
-        command!(@make false, $id, $contexts, [$($key),*], also [$($also),*], $action)
+    ($id:literal, $contexts:expr, [$($key:tt)*], also [$($also:literal),*], $action:expr) => {
+        command!(@make false, $id, $contexts, [$($key)*], also [$($also),*], $action)
     };
-    ($id:literal, $contexts:expr, [$($key:literal),*], $action:expr) => {
-        command!(@make false, $id, $contexts, [$($key),*], also [], $action)
+    ($id:literal, $contexts:expr, [$($key:tt)*], $action:expr) => {
+        command!(@make false, $id, $contexts, [$($key)*], also [], $action)
     };
 }
 
@@ -223,7 +225,11 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!(
         "go_up",
         EXPLORER_PAGES,
-        ["alt-up"],
+        [
+            "alt-up",
+            #[cfg(target_os = "macos")]
+            "cmd-up"
+        ],
         also["backspace"],
         crate::explorer::GoUp
     ),
@@ -340,21 +346,34 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!(
         "copy",
         EXPLORER,
-        ["ctrl-c"],
+        [
+            #[cfg(target_os = "macos")]
+            "cmd-c",
+            "ctrl-c"
+        ],
         crate::explorer::ops::CopyFiles
     ),
-    command!("cut", EXPLORER, ["ctrl-x"], crate::explorer::ops::CutFiles),
+    command!(
+        "cut",
+        EXPLORER,
+        [
+            #[cfg(target_os = "macos")]
+            "cmd-x",
+            "ctrl-x"
+        ],
+        crate::explorer::ops::CutFiles
+    ),
     command!(
         files "paste",
         EXPLORER,
-        ["ctrl-v"],
+        [#[cfg(target_os = "macos")] "cmd-v", "ctrl-v"],
         crate::explorer::ops::PasteFiles
     ),
     command!(
         files "delete",
         EXPLORER,
         // Ctrl+D as in File Explorer.
-        ["delete", "ctrl-d"],
+        [#[cfg(target_os = "macos")] "cmd-backspace", "delete", "ctrl-d"],
         crate::explorer::ops::DeleteFiles
     ),
     command!(
@@ -363,23 +382,31 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["shift-delete"],
         crate::explorer::ops::DeletePermanently
     ),
+    #[cfg(target_os = "macos")]
+    command!(
+        "rename",
+        LIST,
+        ["enter", "f2"],
+        crate::explorer::ops::RenameFile
+    ),
+    #[cfg(not(target_os = "macos"))]
     command!("rename", EXPLORER, ["f2"], crate::explorer::ops::RenameFile),
     command!(
         files "new_folder",
         EXPLORER,
-        ["ctrl-shift-n"],
+        [#[cfg(target_os = "macos")] "cmd-shift-n", "ctrl-shift-n"],
         crate::explorer::ops::NewFolder
     ),
     command!(
         files "undo",
         crate::explorer::ops::UNDO_CONTEXTS,
-        ["ctrl-z"],
+        [#[cfg(target_os = "macos")] "cmd-z", "ctrl-z"],
         crate::explorer::ops::UndoFileOp
     ),
     command!(
         files "redo",
         crate::explorer::ops::UNDO_CONTEXTS,
-        ["ctrl-y", "ctrl-shift-z"],
+        [#[cfg(target_os = "macos")] "cmd-shift-z", "ctrl-y", "ctrl-shift-z"],
         crate::explorer::ops::RedoFileOp
     ),
     command!(
@@ -426,7 +453,16 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::explorer::ViewPhotos
     ),
     command!("toggle_tree", EXPLORER, [], crate::explorer::ToggleTree),
-    command!("select_all", LIST, ["ctrl-a"], crate::explorer::SelectAll),
+    command!(
+        "select_all",
+        LIST,
+        [
+            #[cfg(target_os = "macos")]
+            "cmd-a",
+            "ctrl-a"
+        ],
+        crate::explorer::SelectAll
+    ),
     // Ctrl+numpad plus, as in Explorer: every Details column to fit its content.
     command!("fit_columns", LIST, ["ctrl-+"], crate::explorer::FitColumns),
     command!(
@@ -609,6 +645,10 @@ fn display_with(chord: &str, map: impl FnOnce(Keystroke) -> KeybindingKeystroke)
     };
     // The layout turns `ctrl-_` into Ctrl+Shift with the key `-`, the way the keymap matches it.
     let key = map(key);
+    #[cfg(target_os = "macos")]
+    if key.modifiers().platform {
+        return key.display(OS).to_string();
+    }
     let mut out = String::new();
     let m = *key.modifiers();
     for (on, name) in [

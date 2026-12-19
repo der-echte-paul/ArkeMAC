@@ -113,7 +113,7 @@ fn the_list_agrees_with_the_keys_bound_by_default(cx: &mut TestAppContext) {
             }
             let bound: BTreeSet<String> = map
                 .bindings_for_action(&*command.action())
-                .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
+                .map(|b| b.keystrokes()[0].unparse(crate::commands::OS))
                 .collect();
             let listed: BTreeSet<String> = command
                 .default_keys()
@@ -439,7 +439,7 @@ fn go_up_keys(cx: &mut VisualTestContext) -> usize {
         let map = cx.key_bindings();
         map.borrow()
             .bindings_for_action(&crate::explorer::GoUp)
-            .filter(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows) != "backspace")
+            .filter(|b| b.keystrokes()[0].unparse(crate::commands::OS) != "backspace")
             .count()
     })
 }
@@ -554,9 +554,16 @@ fn backspace_is_recorded_as_a_key(cx: &mut TestAppContext) {
         let keys: BTreeSet<String> = map
             .borrow()
             .bindings_for_action(&crate::explorer::GoUp)
-            .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
+            .map(|b| b.keystrokes()[0].unparse(crate::commands::OS))
             .collect();
-        assert_eq!(keys, BTreeSet::from(["alt-up".to_owned()]));
+        assert_eq!(
+            keys,
+            BTreeSet::from([
+                "alt-up".to_owned(),
+                #[cfg(target_os = "macos")]
+                "cmd-up".to_owned()
+            ])
+        );
     });
 }
 
@@ -820,7 +827,7 @@ fn shortcuts_reset_one_by_one_or_all_together(cx: &mut TestAppContext) {
         let keys: BTreeSet<String> = map
             .borrow()
             .bindings_for_action(&crate::explorer::Refresh)
-            .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
+            .map(|b| b.keystrokes()[0].unparse(crate::commands::OS))
             .collect();
         assert_eq!(keys, BTreeSet::from(["f5".to_owned(), "ctrl-r".to_owned()]));
     });
@@ -846,7 +853,7 @@ fn a_new_key_replaces_the_default_but_not_the_list_only_ones(cx: &mut TestAppCon
         let keys: BTreeSet<String> = map
             .borrow()
             .bindings_for_action(&crate::explorer::GoUp)
-            .map(|b| b.keystrokes()[0].unparse(gpui::OperatingSystem::Windows))
+            .map(|b| b.keystrokes()[0].unparse(crate::commands::OS))
             .collect();
         // Backspace goes up in the list only; it is not one of the keys that can be changed.
         assert_eq!(
@@ -886,23 +893,24 @@ fn keys_of_text_boxes_keep_working_whatever_is_assigned(cx: &mut TestAppContext)
 
 #[test]
 fn only_changes_are_stored_and_a_default_is_not_a_change() {
+    // Go back has one configurable default on every platform. Go up also has Cmd-Up on macOS.
     let mut overrides = Overrides::new();
-    crate::commands::assign(&mut overrides, "go_up", "ctrl-shift-u", false);
+    crate::commands::assign(&mut overrides, "go_back", "ctrl-shift-u", false);
     assert_eq!(overrides.len(), 1);
     // Back to the default: nothing left to store.
-    crate::commands::assign(&mut overrides, "go_up", "alt-up", false);
+    crate::commands::assign(&mut overrides, "go_back", "alt-left", false);
     assert!(overrides.is_empty());
 
     // A swap changes both commands; swapping back leaves nothing.
-    crate::commands::assign(&mut overrides, "go_up", "ctrl-t", true);
-    assert_eq!(overrides["go_up"], ["ctrl-t"]);
-    assert_eq!(overrides["go_to_folder"], ["alt-up"]);
-    crate::commands::assign(&mut overrides, "go_up", "alt-up", true);
+    crate::commands::assign(&mut overrides, "go_back", "ctrl-t", true);
+    assert_eq!(overrides["go_back"], ["ctrl-t"]);
+    assert_eq!(overrides["go_to_folder"], ["alt-left"]);
+    crate::commands::assign(&mut overrides, "go_back", "alt-left", true);
     assert!(overrides.is_empty(), "{overrides:?}");
 
     // A command with two keys loses only the one that was taken.
-    crate::commands::assign(&mut overrides, "go_up", "ctrl-w", true);
-    assert_eq!(overrides["close_tab"], ["ctrl-f4", "alt-up"]);
+    crate::commands::assign(&mut overrides, "go_back", "ctrl-w", true);
+    assert_eq!(overrides["close_tab"], ["ctrl-f4", "alt-left"]);
 }
 
 #[test]

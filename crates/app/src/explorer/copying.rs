@@ -22,7 +22,7 @@ use crate::shell::ClipboardFiles;
 struct Copying {
     running: usize,
     /// The view each paste was asked in, and the folder it goes to.
-    pastes: Vec<(WeakEntity<Explorer>, PathBuf)>,
+    pastes: Vec<(WeakEntity<Explorer>, PathBuf, bool)>,
 }
 
 impl Global for Copying {}
@@ -83,7 +83,11 @@ impl Explorer {
 
     /// Leaves a paste into `dest` for when the copies under way are on the clipboard. `false`
     /// when there are none: paste now.
-    pub(super) fn paste_after_copying(dest: &std::path::Path, cx: &mut Context<Self>) -> bool {
+    pub(super) fn paste_after_copying(
+        dest: &std::path::Path,
+        move_here: bool,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if cx.try_global::<Copying>().is_none_or(|c| c.running == 0) {
             return false;
         }
@@ -91,7 +95,7 @@ impl Explorer {
         let view = cx.weak_entity();
         cx.global_mut::<Copying>()
             .pastes
-            .push((view, dest.to_path_buf()));
+            .push((view, dest.to_path_buf(), move_here));
         true
     }
 }
@@ -108,8 +112,8 @@ fn copy_finished(set: bool, cx: &mut App) {
     if !set {
         return;
     }
-    for (view, dest) in pastes {
+    for (view, dest, move_here) in pastes {
         // A view closed meanwhile pastes nothing.
-        let _ = view.update(cx, |view, cx| view.paste_into(dest, cx));
+        let _ = view.update(cx, |view, cx| view.paste_with_mode(dest, move_here, cx));
     }
 }

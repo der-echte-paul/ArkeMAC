@@ -37,7 +37,10 @@ impl Chord {
                 (&mut chord.alt, tail)
             } else if let Some(tail) = rest.strip_prefix("shift-") {
                 (&mut chord.shift, tail)
-            } else if let Some(tail) = rest.strip_prefix("win-") {
+            } else if let Some(tail) = rest
+                .strip_prefix("win-")
+                .or_else(|| rest.strip_prefix("cmd-"))
+            {
                 (&mut chord.win, tail)
             } else {
                 break;

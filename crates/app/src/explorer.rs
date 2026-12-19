@@ -314,7 +314,18 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", SpacePreview, list),
         KeyBinding::new("shift-space", SpacePreview, list),
         KeyBinding::new("escape", Escape, list),
+        #[cfg(not(target_os = "macos"))]
         KeyBinding::new("enter", OpenSelected, list),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("enter", RenameFile, list),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-o", OpenSelected, list),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-down", OpenSelected, list),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-up", GoUp, list),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-a", SelectAll, list),
         KeyBinding::new("ctrl-enter", OpenInNewTab, list),
         KeyBinding::new("alt-enter", ShowProperties, list),
         KeyBinding::new("shift-enter", OpenLocation, list),

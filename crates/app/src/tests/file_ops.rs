@@ -1341,3 +1341,74 @@ fn operations_in_a_local_folder_do_not_relist(cx: &mut TestAppContext) {
     wait_until(cx, &view, "delete shows", |v| names(v) == ["a.txt"]);
     assert_eq!(fs.read_dir_calls(), reads, "the watcher did it, no relist");
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn macos_copy_and_move_shortcuts(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/a", vec![file("a.txt", 1)]);
+    fs.insert_dir("/b", vec![]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/a");
+    wait_until(cx, &view, "load", loaded("/a"));
+    cx.simulate_keystrokes("cmd-a cmd-c");
+    wait_shell("copy", || shell.clipboard().is_some());
+    view.update(cx, |v, cx| {
+        v.navigate(PathBuf::from("/b"), NavKind::New, cx)
+    });
+    wait_until(cx, &view, "load destination", loaded("/b"));
+    cx.simulate_keystrokes("cmd-v");
+    wait_until(cx, &view, "paste", |v| {
+        v.running.count() == 0 && !shell.ops().is_empty()
+    });
+    assert!(matches!(shell.ops().as_slice(), [FileOp::Copy { .. }]));
+    cx.simulate_keystrokes("cmd-alt-v");
+    wait_until(cx, &view, "move", |v| {
+        v.running.count() == 0 && shell.ops().len() == 2
+    });
+    assert!(matches!(shell.ops().last(), Some(FileOp::Move { .. })));
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn macos_rename_and_trash_shortcuts(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/a", vec![file("a.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/a");
+    wait_until(cx, &view, "load", loaded("/a"));
+    cx.simulate_keystrokes("down enter");
+    assert!(view.update(cx, |v, _| v.renaming.is_some()));
+    cx.simulate_keystrokes("cmd-backspace");
+    assert!(shell.ops().is_empty());
+    cx.simulate_keystrokes("escape cmd-backspace");
+    wait_until(cx, &view, "recycle", |_| !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Delete {
+            paths: vec!["/a/a.txt".into()],
+            recycle: true
+        }]
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn macos_commit_rename(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/a", vec![file("report.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/a");
+    wait_until(cx, &view, "load", loaded("/a"));
+    cx.simulate_keystrokes("down enter");
+    cx.simulate_input("Bericht");
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "rename", |_| !shell.ops().is_empty());
+    assert_eq!(
+        shell.ops(),
+        [FileOp::Rename {
+            path: "/a/report.txt".into(),
+            new_name: "Bericht.txt".into()
+        }]
+    );
+}
