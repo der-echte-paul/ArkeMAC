@@ -4,6 +4,7 @@ use std::path::Path;
 use std::time::{Duration, UNIX_EPOCH};
 
 unsafe extern "C" {
+    fn arke_open_privacy(full: bool);
     fn arke_record_folder(index: usize, error: i32);
     fn arke_last_folder_check(index: usize, error: *mut i32) -> u64;
     fn arke_check_folder(index: usize) -> i32;
@@ -30,6 +31,11 @@ pub(crate) fn listed(path: &Path, success: bool) {
         // SAFETY: the native store checks bounds and doesn't retain pointers.
         unsafe { arke_record_folder(index, if success { 0 } else { -1 }) };
     }
+}
+
+pub(crate) fn open_privacy(full: bool) {
+    // SAFETY: invoked from the UI thread with no borrowed data.
+    unsafe { arke_open_privacy(full) }
 }
 
 pub(crate) fn check(index: usize) {

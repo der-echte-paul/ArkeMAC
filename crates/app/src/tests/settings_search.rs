@@ -93,7 +93,7 @@ fn target(ws: &Entity<Workspace>, cx: &mut VisualTestContext) -> (usize, Option<
 }
 
 /// The pages' locale keys, in order.
-const PAGES: [&str; 11] = [
+const PAGES: &[&str] = &[
     "settings.page_general",
     "settings.appearance",
     "settings.page_browsing",
@@ -104,6 +104,8 @@ const PAGES: [&str; 11] = [
     "settings.context_menu",
     "settings.shortcuts",
     "settings.page_integration",
+    #[cfg(target_os = "macos")]
+    "col.permissions",
     "settings.about",
 ];
 
@@ -162,7 +164,7 @@ fn the_network_thumbnails_setting_is_found_by_nas_and_network_drive(cx: &mut Tes
     }
 }
 
-/// The categories are the eleven pages, in their order.
+/// The categories are the pages, in their order.
 #[gpui::test]
 fn the_pages_are_listed_in_order(cx: &mut TestAppContext) {
     let (_ws, cx) = settings_window(cx);
@@ -331,7 +333,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
             ],
         ),
         (
-            10,
+            PAGES.len() - 1,
             &[
                 "settings.settings_file",
                 "whats_new.link",
@@ -493,5 +495,31 @@ fn the_drag_default_setting_is_found(cx: &mut TestAppContext) {
         target(&ws, cx),
         (5, Some(title)),
         "File operations, with the row lit"
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_permissions_page_and_search(cx: &mut TestAppContext) {
+    let (_ws, cx) = settings_window(cx);
+    settings_category(cx, &t!("col.permissions"));
+    for id in [
+        "check-desktop",
+        "check-documents",
+        "check-downloads",
+        "check-pictures",
+        "check-music",
+        "check-movies",
+        "privacy-folders",
+        "privacy-disk",
+    ] {
+        assert!(cx.debug_bounds(id).is_some(), "{id}");
+    }
+    let found = search(cx, "Festplattenvollzugriff");
+    assert!(
+        found
+            .iter()
+            .any(|(page, _)| PAGES[*page] == "col.permissions"),
+        "{found:?}"
     );
 }

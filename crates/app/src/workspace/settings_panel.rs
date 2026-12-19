@@ -48,6 +48,8 @@ mod context_menu;
 mod exclude_box;
 mod files;
 mod general;
+#[cfg(target_os = "macos")]
+mod permissions;
 mod registry;
 mod reset;
 mod rows;
@@ -175,6 +177,8 @@ pub(crate) struct SettingsPanel {
     fonts: Rc<Vec<SharedString>>,
     /// Selected category index.
     category: usize,
+    #[cfg(target_os = "macos")]
+    checking_folder: Option<usize>,
     /// Redraws the Search page now and then while it is open, so the index status follows the
     /// index (`search_page::index_status`). Dropped when another category is shown.
     index_watch: Option<gpui::Task<()>>,
@@ -908,6 +912,8 @@ impl SettingsPanel {
             image_input,
             fonts: Rc::default(),
             category: 0,
+            #[cfg(target_os = "macos")]
+            checking_folder: None,
             index_watch: None,
             hot_shown: RefCell::default(),
             exclude_box: exclude_box::ExcludeBox::new(window, cx),

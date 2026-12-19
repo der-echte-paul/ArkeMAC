@@ -59,6 +59,17 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
     return field;
 }
 
+// Only navigate to the pane. macOS owns the grant and any authentication.
+void arke_open_privacy(bool full) {
+    NSString *pane = full ? @"Privacy_AllFiles" : @"Privacy_FilesAndFolders";
+    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+    NSString *base = @"x-apple.systempreferences:com.apple.preference.security";
+    NSURL *url = [NSURL URLWithString:[base stringByAppendingFormat:@"?%@", pane]];
+    if (![workspace openURL:url]) {
+        [workspace openURL:[NSURL URLWithString:base]];
+    }
+}
+
 @implementation ArkeAccess
 - (instancetype)initGerman:(BOOL)de {
     NSWindow *win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 548, 558)
@@ -76,8 +87,8 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
         @"Which folders would you like to use?", NSMakeRect(24, 503, 500, 33));
     title.font = [NSFont boldSystemFontOfSize:20];
     title.textColor = NSColor.labelColor;
-    label(body, de ? @"Prüfen Sie nur die gewünschten Ordner. macOS fragt bei Bedarf nach Ihrer Erlaubnis. Sie können das später unter Einstellungen → Allgemein nachholen." :
-        @"Check only the folders you want. macOS may ask for permission. You can return later in Settings → General.",
+    label(body, de ? @"Prüfen Sie nur die gewünschten Ordner. macOS fragt bei Bedarf nach Ihrer Erlaubnis. Sie können das später unter Einstellungen → Berechtigungen nachholen." :
+        @"Check only the folders you want. macOS may ask for permission. You can return later in Settings → Permissions.",
         NSMakeRect(24, 441, 500, 60));
     NSArray *names = de ? @[@"Schreibtisch", @"Dokumente", @"Downloads", @"Bilder", @"Musik", @"Filme"]
                         : @[@"Desktop", @"Documents", @"Downloads", @"Pictures", @"Music", @"Movies"];
@@ -136,21 +147,11 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
 }
 
 - (void)settings:(id)sender {
-    [self openPrivacyPane:@"Privacy_FilesAndFolders"];
+    arke_open_privacy(false);
 }
 
 - (void)fullDiskAccess:(id)sender {
-    [self openPrivacyPane:@"Privacy_AllFiles"];
-}
-
-// Only navigate to the pane. macOS owns the grant and any authentication.
-- (void)openPrivacyPane:(NSString *)pane {
-    NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
-    NSString *base = @"x-apple.systempreferences:com.apple.preference.security";
-    NSURL *url = [NSURL URLWithString:[base stringByAppendingFormat:@"?%@", pane]];
-    if (![workspace openURL:url]) {
-        [workspace openURL:[NSURL URLWithString:base]];
-    }
+    arke_open_privacy(true);
 }
 
 - (void)check:(NSButton *)sender {

@@ -37,6 +37,8 @@ pub(super) enum PageId {
     ContextMenu,
     Shortcuts,
     Integration,
+    #[cfg(target_os = "macos")]
+    Permissions,
     About,
 }
 
@@ -56,7 +58,7 @@ pub(super) struct PageDef {
 
 /// The categories, in the order the list shows them; a line goes before the last one, which is
 /// about Arke rather than a setting.
-pub(super) const PAGES: [PageDef; 11] = [
+pub(super) const PAGES: &[PageDef] = &[
     PageDef {
         id: PageId::General,
         title: "settings.page_general",
@@ -107,6 +109,12 @@ pub(super) const PAGES: [PageDef; 11] = [
         title: "settings.page_integration",
         icon: Icon::WindowStart,
     },
+    #[cfg(target_os = "macos")]
+    PageDef {
+        id: PageId::Permissions,
+        title: "col.permissions",
+        icon: Icon::Lock,
+    },
     PageDef {
         id: PageId::About,
         title: "settings.about",
@@ -143,6 +151,10 @@ pub(super) enum GroupId {
     IntegrationNote,
     WindowsShell,
     Programs,
+    #[cfg(target_os = "macos")]
+    FolderChecks,
+    #[cfg(target_os = "macos")]
+    Privacy,
     AboutHead,
     AboutRows,
     AboutAdvanced,
@@ -321,6 +333,10 @@ pub(super) static GROUPS: &[GroupDef] = &[
         PageId::Integration,
         Some("settings.group_programs"),
     ),
+    #[cfg(target_os = "macos")]
+    GroupDef::bare(GroupId::FolderChecks, PageId::Permissions),
+    #[cfg(target_os = "macos")]
+    GroupDef::boxed(GroupId::Privacy, PageId::Permissions, None),
     GroupDef::bare(GroupId::AboutHead, PageId::About),
     GroupDef::boxed(GroupId::AboutRows, PageId::About, None),
     GroupDef::boxed(
@@ -1414,6 +1430,35 @@ pub(super) static ROWS: &[Row] = &[
         files::external_copy,
     )
     .holds(plain!(external_copy, |s| command_words(&s.external_copy))),
+    #[cfg(target_os = "macos")]
+    Row::new(
+        (P::Permissions, G::FolderChecks, 10),
+        "mac-folder-checks",
+        "settings.mac_folder_access",
+        super::permissions::overview,
+    )
+    .words(&["zugriffsrechte", "lesezugriff"]),
+    #[cfg(target_os = "macos")]
+    Row::new(
+        (P::Permissions, G::Privacy, 10),
+        "mac-privacy",
+        "col.permissions",
+        super::permissions::privacy,
+    )
+    .words(&[
+        "privacy",
+        "datenschutz",
+        "files and folders",
+        "dateien und ordner",
+    ]),
+    #[cfg(target_os = "macos")]
+    Row::new(
+        (P::Permissions, G::Privacy, 20),
+        "mac-full-disk",
+        "col.permissions",
+        super::permissions::full_disk,
+    )
+    .words(&["full disk access", "festplattenvollzugriff", "datenschutz"]),
     // About and updates.
     Row::new(
         (P::About, G::AboutHead, 10),
