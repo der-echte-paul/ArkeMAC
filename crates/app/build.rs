@@ -283,6 +283,18 @@ fn common_dir(git: &Path) -> PathBuf {
 }
 
 fn main() {
+    #[cfg(target_os = "macos")]
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
+        let source = "src/platform/macos/native.m";
+        println!("cargo:rerun-if-changed={source}");
+        cc::Build::new()
+            .file(source)
+            .flag("-fobjc-arc")
+            .compile("arke_macos");
+        for framework in ["AppKit", "UniformTypeIdentifiers"] {
+            println!("cargo:rustc-link-lib=framework={framework}");
+        }
+    }
     // Arke runs on Windows only for now: say so up front. On other systems the platform layer is
     // stand-ins that answer "unsupported" (`platform/unported.rs`), enough for CI to check that
     // shared code builds there, not for an app that works. `ARKE_UNPORTED=1` builds it anyway.

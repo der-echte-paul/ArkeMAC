@@ -147,7 +147,9 @@ fn hero_of(services: &Services, row: &Row) -> (Option<Arc<RenderImage>>, bool, O
         let image = crate::media::to_render_image(frame);
         return (image.clone(), image.is_some(), None);
     }
-    let thumb = if wants_system_icon(entry) {
+    let thumb = if wants_system_icon(entry)
+        || (cfg!(target_os = "macos") && !entry.is_cloud_placeholder())
+    {
         services
             .shell
             .file_icon(&row.path, crate::media::SYSTEM_ICON_SIZE)

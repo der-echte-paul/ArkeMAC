@@ -111,6 +111,9 @@ features = [
 # A made-up phone for screenshots and recordings (`demo_phone.rs`); never in a release build.
 demo-devices = ["arke-remote/test-support"]
 
+[target.'cfg(target_os = "macos")'.build-dependencies]
+cc = "1"
+
 [build-dependencies]
 embed-resource = "3"
 # Packs the texts for `texts.rs`; the translations are read as `rust_i18n::i18n!` reads them

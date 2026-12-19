@@ -153,7 +153,12 @@ impl Shell for SystemShell {
         false
     }
 
-    /// Not told here, so no path counts as a local disk (the cautious answer).
+    #[cfg(target_os = "macos")]
+    fn is_local_disk(&self, path: &Path) -> bool {
+        macos::native::local(path)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn is_local_disk(&self, _path: &Path) -> bool {
         false
     }
@@ -163,6 +168,17 @@ impl Shell for SystemShell {
         false
     }
 
+    #[cfg(target_os = "macos")]
+    fn file_icon(&self, path: &Path, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        macos::native::icon(path.to_str()?, false, size)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn type_icon(&self, ext: &str, size: u32) -> Option<arke_core::thumbs::Thumbnail> {
+        macos::native::icon(ext, true, size)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn file_icon(&self, _path: &Path, _size: u32) -> Option<arke_core::thumbs::Thumbnail> {
         None
     }

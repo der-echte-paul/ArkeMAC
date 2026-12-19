@@ -642,7 +642,9 @@ impl Explorer {
         // A folder shows the pictures it holds (#324) in the icons view from medium icons up, with
         // thumbnails on, and only on local disks: it reads the folder, which a network share or a
         // cloud folder must not be made to do for every subfolder shown.
+        // Finder supplies the complete folder artwork on macOS.
         let folder_px = thumb_px
+            .filter(|_| !cfg!(target_os = "macos"))
             .filter(|_| self.icons.size >= crate::explorer::IconSize::MEDIUM)
             .filter(|_| self.media_is_local(&dir, cx));
         // Known folders (Desktop, Downloads...) show their own icon instead (#915). Those found by

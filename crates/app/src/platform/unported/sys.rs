@@ -373,9 +373,14 @@ pub(crate) fn network_drive_roots() -> Vec<PathBuf> {
     Vec::new()
 }
 
-/// Where file systems are mounted: not known here, so no folder gets thumbnails.
+/// Mounted volumes for background icon and thumbnail requests.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn mount_points() -> Vec<PathBuf> {
+    #[cfg(target_os = "macos")]
+    {
+        crate::platform::macos::native::mount_points()
+    }
+    #[cfg(not(target_os = "macos"))]
     Vec::new()
 }
 

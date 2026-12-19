@@ -571,6 +571,22 @@ impl MediaKey {
 
     /// Key for the file at `path` (whose listing entry is `entry`).
     pub(crate) fn at(path: PathBuf, entry: &Entry, thumbnail_px: Option<u32>) -> Option<Self> {
+        // Preserve image thumbnails in large views. Else use the actual Finder icon,
+        // including app bundles, custom folders and files with no extension.
+        #[cfg(target_os = "macos")]
+        if path.is_absolute()
+            && !arke_core::site::off_disk(&path)
+            && !entry.is_cloud_placeholder()
+            && (entry.is_dir_like() || thumbnail_px.is_none() || !can_thumbnail(entry))
+        {
+            return Some(Self {
+                path,
+                modified: entry.modified,
+                size: entry.size,
+                kind: MediaKind::SystemIcon,
+                px: 0,
+            });
+        }
         if entry.is_dir_like() {
             return Self::folder_icon(path, entry);
         }
@@ -2741,6 +2757,27 @@ mod folder_picture_tests {
     fn folder(kind: EntryKind, attributes: u32, secs: u64) -> Entry {
         let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(secs);
         Entry::new("Trip", kind, 0, Some(modified), attributes)
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn macos_uses_finder_icons_and_keeps_photo_thumbnails() {
+        let dir = Path::new("/Users/test");
+        let entry = folder(EntryKind::Dir, 0x10, 1);
+        let photo = Entry::new("Photo.png", EntryKind::File, 42, None, 0);
+        for item in [&entry, &photo] {
+            let key = MediaKey::for_entry(dir, item, false).unwrap();
+            assert_eq!(key.kind, MediaKind::SystemIcon);
+            assert_eq!(key.path, dir.join(&*item.name));
+        }
+        assert_eq!(
+            MediaKey::for_entry(dir, &photo, true).unwrap().kind,
+            MediaKind::Thumbnail
+        );
+        assert_eq!(
+            MediaKey::for_entry(dir, &entry, true).unwrap().kind,
+            MediaKind::SystemIcon
+        );
     }
 
     #[test]
