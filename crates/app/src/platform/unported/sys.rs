@@ -306,14 +306,18 @@ pub(crate) fn background_work_ok() -> bool {
     true
 }
 
-/// The current time, for date filters in global search. The local time zone isn't read here,
-/// so times are UTC.
+/// The current time and local offset for date filters in global search.
 #[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
 pub(crate) fn clock() -> arke_core::index_query::Clock {
     let now = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(i64::MAX));
-    arke_core::index_query::Clock { now, utc_offset: 0 }
+    #[cfg(target_os = "macos")]
+    let utc_offset =
+        arke_platform::unix_time::local_time(now).map_or(0, |t| i64::from(t.utc_offset));
+    #[cfg(not(target_os = "macos"))]
+    let utc_offset = 0;
+    arke_core::index_query::Clock { now, utc_offset }
 }
 
 /// Lowers this thread's I/O priority: left as it is here.

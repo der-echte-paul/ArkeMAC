@@ -59,6 +59,7 @@ pub(super) fn open(path: &Path, select: bool) -> Result<(), ShellError> {
 }
 
 pub(super) mod clipboard;
+pub(super) mod dates;
 pub(super) mod file_ops;
 pub(super) mod native;
 

@@ -107,3 +107,25 @@ bool arke_preview(const char *const *paths, size_t count) {
     panel.currentPreviewItemIndex = 0;
     return true;
 }
+
+// Foundation applies the user's regional field order and 12/24-hour preference.
+// Cache the immutable formatters instead of creating one for every file row.
+bool arke_date(int64_t seconds, uint8_t part, char *out, size_t capacity) {
+    @autoreleasepool {
+        static NSArray<NSDateFormatter *> *formats;
+        static dispatch_once_t once;
+        dispatch_once(&once, ^{
+            NSMutableArray *items = [NSMutableArray array];
+            for (NSString *pattern in @[@"yMMddjm", @"jm", @"yMMdd", @"MMdd"]) {
+                NSDateFormatter *formatter = [[NSDateFormatter alloc] init];
+                formatter.locale = NSLocale.autoupdatingCurrentLocale;
+                [formatter setLocalizedDateFormatFromTemplate:pattern];
+                [items addObject:formatter];
+            }
+            formats = [items copy];
+        });
+        if (part >= formats.count) return false;
+        NSDate *date = [NSDate dateWithTimeIntervalSince1970:seconds];
+        return [[formats[part] stringFromDate:date] getCString:out maxLength:capacity encoding:NSUTF8StringEncoding];
+    }
+}

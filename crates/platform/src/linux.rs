@@ -37,7 +37,7 @@ pub mod system;
 pub mod templates;
 pub mod terminal;
 pub mod thumbnailer;
-pub mod time;
+pub use crate::unix_time as time;
 pub mod trash;
 pub mod tray;
 pub mod udisks;

@@ -42,7 +42,21 @@ impl Shell for SystemShell {
     }
 
     fn format_time(&self, time: SystemTime) -> String {
+        #[cfg(target_os = "macos")]
+        if let Some(text) = macos::dates::full(time) {
+            return text;
+        }
         utc_text(time)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn format_time_short(&self, time: SystemTime) -> String {
+        macos::dates::short(time, SystemTime::now()).unwrap_or_else(|| self.format_time(time))
+    }
+
+    #[cfg(target_os = "macos")]
+    fn local_parts(&self, time: SystemTime) -> Option<[u16; 6]> {
+        macos::dates::parts(time)
     }
 
     #[cfg(target_os = "macos")]

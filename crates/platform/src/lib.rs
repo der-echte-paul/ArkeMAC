@@ -34,6 +34,8 @@ pub mod shell_new;
 pub mod takeover;
 pub mod tray;
 pub mod types;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+pub mod unix_time;
 #[cfg(windows)]
 pub mod windows;
 

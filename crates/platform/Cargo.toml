@@ -24,9 +24,11 @@ thiserror.workspace = true
 # The temp folders of `test-support`
 tempfile = { workspace = true, optional = true }
 
-# The C library: local time and disk space (`linux/time.rs`, `linux/mounts.rs`)
-[target.'cfg(target_os = "linux")'.dependencies]
+# Local time on Unix and disk space on Linux.
+[target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 libc.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
 # Names and archive entries in the locale's legacy character set (`linux/system.rs`)
 encoding_rs.workspace = true
 # The descriptions of file types in shared-mime-info's XML (`linux/mime.rs`)
