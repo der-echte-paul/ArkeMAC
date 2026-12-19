@@ -19,7 +19,18 @@ fn url(path: &Path) -> Result<Retained<NSURL>, ShellError> {
     NSURL::from_file_path(path).ok_or_else(invalid)
 }
 fn error(e: Retained<NSError>) -> ShellError {
-    io::Error::other(e.localizedDescription().to_string()).into()
+    let kind = native_error_kind(&e.domain().to_string(), e.code());
+    io::Error::new(kind, e.localizedDescription().to_string()).into()
+}
+
+fn native_error_kind(domain: &str, code: isize) -> io::ErrorKind {
+    match (domain, code) {
+        // NSFileReadNoPermissionError / NSFileWriteNoPermissionError and EPERM / EACCES.
+        ("NSCocoaErrorDomain", 257 | 513) | ("NSPOSIXErrorDomain", 1 | 13) => {
+            io::ErrorKind::PermissionDenied
+        }
+        _ => io::ErrorKind::Other,
+    }
 }
 fn child(parent: &Path, name: &str) -> Result<PathBuf, ShellError> {
     if Path::new(name).file_name() != Some(name.as_ref()) {
@@ -260,6 +271,27 @@ mod tests {
     use super::*;
     use crate::platform::SystemShell;
     use crate::shell::Shell;
+
+    #[test]
+    fn permission_errors_require_matching_domain_and_code() {
+        for (domain, code) in [
+            ("NSCocoaErrorDomain", 257),
+            ("NSCocoaErrorDomain", 513),
+            ("NSPOSIXErrorDomain", 1),
+            ("NSPOSIXErrorDomain", 13),
+        ] {
+            assert_eq!(
+                native_error_kind(domain, code),
+                io::ErrorKind::PermissionDenied
+            );
+        }
+        for code in [1, 13, 260, 516, 642, 3072] {
+            assert_eq!(
+                native_error_kind("NSCocoaErrorDomain", code),
+                io::ErrorKind::Other
+            );
+        }
+    }
 
     fn perform(op: FileOp) -> Undo {
         let (status, undo) = SystemShell.file_op_undoable(&op, None);
