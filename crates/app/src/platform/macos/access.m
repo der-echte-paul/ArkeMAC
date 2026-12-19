@@ -24,7 +24,7 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
 
 @implementation ArkeAccess
 - (instancetype)initGerman:(BOOL)de {
-    NSWindow *win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 548, 478)
+    NSWindow *win = [[NSWindow alloc] initWithContentRect:NSMakeRect(0, 0, 548, 558)
         styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable
         backing:NSBackingStoreBuffered defer:NO];
     self = [super initWithWindow:win];
@@ -36,17 +36,17 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
     win.releasedWhenClosed = NO;
     NSView *body = win.contentView;
     NSTextField *title = label(body, de ? @"Welche Ordner möchten Sie nutzen?" :
-        @"Which folders would you like to use?", NSMakeRect(24, 423, 500, 33));
+        @"Which folders would you like to use?", NSMakeRect(24, 503, 500, 33));
     title.font = [NSFont boldSystemFontOfSize:20];
     title.textColor = NSColor.labelColor;
     label(body, de ? @"Prüfen Sie nur die gewünschten Ordner. macOS fragt bei Bedarf nach Ihrer Erlaubnis. Sie können das später unter Einstellungen → Allgemein nachholen." :
         @"Check only the folders you want. macOS may ask for permission. You can return later in Settings → General.",
-        NSMakeRect(24, 361, 500, 60));
+        NSMakeRect(24, 441, 500, 60));
     NSArray *names = de ? @[@"Schreibtisch", @"Dokumente", @"Downloads", @"Bilder", @"Musik", @"Filme"]
                         : @[@"Desktop", @"Documents", @"Downloads", @"Pictures", @"Music", @"Movies"];
     NSArray *symbols = @[@"desktopcomputer", @"doc", @"arrow.down.circle", @"photo", @"music.note", @"film"];
     for (NSUInteger i = 0; i < names.count; i++) {
-        CGFloat y = 330 - 42 * i;
+        CGFloat y = 410 - 42 * i;
         NSBox *line = [[NSBox alloc] initWithFrame:NSMakeRect(24, y + 34, 500, 1)];
         line.boxType = NSBoxSeparator;
         [body addSubview:line];
@@ -67,13 +67,29 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
         [self.checks addObject:button];
         [body addSubview:button];
     }
-    label(body, de ? @"Die Prüfung zeigt nur, ob der Ordner jetzt lesbar ist. Freigaben ändern Sie unter „Datenschutz & Sicherheit“ → „Dateien und Ordner“." :
-        @"The check shows whether the folder is readable now. Change permissions in Privacy & Security → Files and Folders.",
-        NSMakeRect(24, 52, 500, 49)).font = [NSFont systemFontOfSize:12];
-    NSButton *settings = [NSButton buttonWithTitle:de ? @"Systemeinstellungen öffnen" : @"Open System Settings"
+    NSBox *divider = [[NSBox alloc] initWithFrame:NSMakeRect(24, 190, 500, 1)];
+    divider.boxType = NSBoxSeparator;
+    [body addSubview:divider];
+    label(body, de ? @"Die Prüfung zeigt den aktuellen Lesezugriff. Einzelne Freigaben können Sie unter „Dateien und Ordner“ ändern." :
+        @"Checks show current read access. Change individual permissions in Files and Folders.",
+        NSMakeRect(24, 145, 500, 38)).font = [NSFont systemFontOfSize:12];
+
+    NSTextField *heading = label(body, de ? @"Optionaler Festplattenvollzugriff" : @"Optional Full Disk Access",
+        NSMakeRect(24, 116, 500, 22));
+    heading.font = [NSFont boldSystemFontOfSize:13];
+    heading.textColor = NSColor.labelColor;
+    label(body, de ? @"Damit kann Arke auch sensible Daten anderer Apps wie Mail und Nachrichten lesen. Aktivieren Sie Arke bei Bedarf in den Systemeinstellungen. Fehlt Arke in der Liste, fügen Sie die App aus „Programme“ mit + hinzu." :
+        @"This also lets Arke read sensitive data from apps such as Mail and Messages. To allow it, enable Arke in System Settings. If missing, use + to add Arke from Applications.",
+        NSMakeRect(24, 50, 500, 64)).font = [NSFont systemFontOfSize:12];
+
+    NSButton *settings = [NSButton buttonWithTitle:de ? @"Dateien und Ordner …" : @"Files and Folders…"
         target:self action:@selector(settings:)];
-    settings.frame = NSMakeRect(18, 14, 228, 32);
+    settings.frame = NSMakeRect(18, 14, 180, 32);
     [body addSubview:settings];
+    NSButton *full = [NSButton buttonWithTitle:de ? @"Festplattenvollzugriff …" : @"Full Disk Access…"
+        target:self action:@selector(fullDiskAccess:)];
+    full.frame = NSMakeRect(198, 14, 196, 32);
+    [body addSubview:full];
     NSButton *done = [NSButton buttonWithTitle:de ? @"Fertig" : @"Done" target:win action:@selector(performClose:)];
     done.frame = NSMakeRect(400, 14, 130, 32);
     done.keyEquivalent = @"\r";
@@ -83,9 +99,20 @@ static NSTextField *label(NSView *view, NSString *text, NSRect bounds) {
 }
 
 - (void)settings:(id)sender {
+    [self openPrivacyPane:@"Privacy_FilesAndFolders"];
+}
+
+- (void)fullDiskAccess:(id)sender {
+    [self openPrivacyPane:@"Privacy_AllFiles"];
+}
+
+// Only navigate to the pane. macOS owns the grant and any authentication.
+- (void)openPrivacyPane:(NSString *)pane {
     NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
-    if (![workspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"]]) {
-        [workspace openURL:[NSURL URLWithString:@"x-apple.systempreferences:com.apple.preference.security"]];
+    NSString *base = @"x-apple.systempreferences:com.apple.preference.security";
+    NSURL *url = [NSURL URLWithString:[base stringByAppendingFormat:@"?%@", pane]];
+    if (![workspace openURL:url]) {
+        [workspace openURL:[NSURL URLWithString:base]];
     }
 }
 

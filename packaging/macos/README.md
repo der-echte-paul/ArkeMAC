@@ -41,6 +41,13 @@ has been shown. Results are snapshots, and reopening starts with unchecked
 rows. Use **System Settings → Privacy & Security → Files and Folders** to
 change grants. Checking Pictures does not request access to the Photos library.
 
+The optional **Full Disk Access** button opens the corresponding macOS privacy
+pane. This permission also covers sensitive data in other apps, including Mail
+and Messages. For narrower access, keep using individual folder permissions.
+To opt in, enable the installed Arke app in **Privacy & Security → Full Disk
+Access**. If it is missing, use **+** to add it from Applications. Relaunch
+Arke if macOS asks.
+
 The file list skips automatic recursive size calculations for common private
 folders and their ancestors. Selecting a preview, opening a folder, restoring
 a tab or explicitly requesting properties can still require access.
