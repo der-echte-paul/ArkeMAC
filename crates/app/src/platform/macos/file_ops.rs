@@ -418,6 +418,41 @@ mod tests {
         assert_eq!(fs::read(tmp.path().join("x")).unwrap(), b"other");
     }
     #[test]
+    #[ignore = "requires interactive macOS authorization for a temporary read-only folder"]
+    fn authorized_create_and_rename() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let parent = tmp.path().join("Protected");
+        fs::create_dir(&parent).unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).unwrap();
+        let file = parent.join("Arke ' test");
+        let result = SystemShell.file_op(
+            &FileOp::NewFile {
+                parent: parent.clone(),
+                name: "Arke ' test".into(),
+            },
+            None,
+        );
+        // Restore permissions even if authorization was cancelled.
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(result.unwrap(), OpOutcome::Done);
+        fs::write(&file, "user writable").unwrap();
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o555)).unwrap();
+        let result = SystemShell.file_op_undoable(
+            &FileOp::Rename {
+                path: file.clone(),
+                new_name: "renamed".into(),
+            },
+            None,
+        );
+        fs::set_permissions(&parent, fs::Permissions::from_mode(0o755)).unwrap();
+        assert_eq!(result.0.unwrap(), OpOutcome::Done);
+        SystemShell.undo(&result.1.unwrap(), None).unwrap();
+        assert_eq!(fs::read(file).unwrap(), b"user writable");
+    }
+
+    #[test]
     #[ignore = "moves a temporary test file to the actual macOS Trash and restores it"]
     fn trash_and_restore() {
         let tmp = tempfile::tempdir().unwrap();

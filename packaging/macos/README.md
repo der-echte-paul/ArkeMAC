@@ -51,3 +51,23 @@ Arke if macOS asks.
 The file list skips automatic recursive size calculations for common private
 folders and their ancestors. Selecting a preview, opening a folder, restoring
 a tab or explicitly requesting properties can still require access.
+
+## Protected files
+
+Arke first tries each local file operation with your account's permissions.
+If macOS denies a copy, move, rename or creation, check the paths in the
+administrator prompt before approving. Only the requested transfer runs with
+administrator privileges. A batch or an undo can prompt for multiple items.
+Cancel stops the batch and leaves completed items in place.
+
+For a protected item going to the Trash, Arke asks Finder to move it. macOS
+may ask for permission to control Finder under **Privacy & Security →
+Automation**. If Finder cannot return the new path, use Finder's **Put Back**
+instead of Arke's Undo. Arke never substitutes permanent deletion. Protected
+symbolic links are excluded from this Finder fallback to avoid resolving their
+targets. System protections and privacy settings can still prevent changes.
+
+To test the authorization dialogs with a disposable read-only folder, run
+`ARKE_UNPORTED=1 cargo test -p arke-app --lib authorized_create_and_rename -- --ignored`
+and approve both prompts. The test checks ownership by writing to the new file,
+then renames it and checks Undo.
