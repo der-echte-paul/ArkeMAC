@@ -188,16 +188,16 @@ fn escape_ends_a_right_drag_and_the_next_drag_does_not_ask(cx: &mut TestAppConte
     );
 }
 
-/// A right press whose release went elsewhere opens no menu later and leaves nothing armed.
+/// A lost right release leaves nothing armed. On macOS the menu opens on press.
 #[gpui::test]
-fn a_right_press_whose_release_was_lost_opens_no_menu(cx: &mut TestAppContext) {
+fn a_right_press_whose_release_was_lost_leaves_no_drag_armed(cx: &mut TestAppContext) {
     let (shell, view, cx, on_sub, on_file) = obsidian_folder(cx);
     press(cx, on_file, MouseButton::Right, 1);
     hover(cx, on_sub, None);
     assert!(view.update(cx, |v, _| v.right_press.is_none()));
-    assert!(
-        view.update(cx, |v, _| v.context_menu.open.is_none()),
-        "no menu"
+    assert_eq!(
+        view.update(cx, |v, _| v.context_menu.open.is_some()),
+        cfg!(target_os = "macos"),
     );
     // A left click on the item neither drags nor opens its menu.
     press(cx, on_file, MouseButton::Left, 1);

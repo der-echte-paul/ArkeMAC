@@ -113,6 +113,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("end", MenuEnd, menu),
         KeyBinding::new("left", MenuLeft, menu),
         KeyBinding::new("right", MenuRight, menu),
+        #[cfg(target_os = "macos")]
+        KeyBinding::new("cmd-i", super::ShowProperties, menu),
         KeyBinding::new("enter", MenuConfirm, menu),
         KeyBinding::new("escape", MenuDismiss, menu),
     ]);

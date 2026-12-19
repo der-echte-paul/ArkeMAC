@@ -1210,9 +1210,10 @@ fn the_menu_is_read_while_the_button_is_down(cx: &mut TestAppContext) {
         shell.system_menus.lock().len() == 1
     });
     cx.run_until_parked();
-    assert!(
-        view.update(cx, |v, _| v.context_menu.open.is_none()),
-        "not shown while held"
+    assert_eq!(
+        view.update(cx, |v, _| v.context_menu.open.is_some()),
+        cfg!(target_os = "macos"),
+        "only macOS shows the menu on press"
     );
     // Let go: "Show more options" is in already.
     let loaded = cx.update(|window, cx| {
@@ -1226,6 +1227,12 @@ fn the_menu_is_read_while_the_button_is_down(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("escape");
     cx.run_until_parked();
 
+    // macOS has already shown its menu and has no pending right drag.
+    if cfg!(target_os = "macos") {
+        assert!(view.update(cx, |v, _| v.context_menu.early.is_none()
+            && v.right_press.is_none()));
+        return;
+    }
     // A press that goes away: its menu isn't shown, and what was read is let go.
     shell.shell_released.lock().clear();
     let event = right_press();

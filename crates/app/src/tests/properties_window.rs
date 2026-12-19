@@ -1072,3 +1072,41 @@ fn the_background_menu_opens_the_folders_window(cx: &mut TestAppContext) {
         ("p - Properties".to_owned(), r"C:\".to_owned())
     );
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_secondary_click_opens_once_and_properties_uses_the_folder(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/work", vec![dir("sample")]);
+    fs.insert_dir("/work/sample", vec![]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), "/work");
+    wait_until(cx, &view, "the folder", loaded("/work"));
+    let at = cx.debug_bounds("name:sample").unwrap().center();
+    for count in 1..=2 {
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        let labels = menu_labels(&view, cx).expect("a single press opens the menu");
+        let ix = labels
+            .iter()
+            .position(|label| label == &*t!("menu.properties"))
+            .unwrap();
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, Modifiers::none());
+        cx.run_until_parked();
+        if count == 1 {
+            super::expanded_more_options::click_row(&view, cx, ix);
+        } else {
+            cx.simulate_keystrokes("cmd-i");
+        }
+        cx.run_until_parked();
+        assert!(menu_labels(&view, cx).is_none());
+        let windows = properties_windows(cx);
+        assert_eq!(windows.len(), count);
+        assert_eq!(
+            shown_item(windows[count - 1], cx),
+            ("sample - Properties".into(), "/work".into())
+        );
+    }
+    cx.simulate_keystrokes("cmd-i");
+    cx.run_until_parked();
+    assert_eq!(properties_windows(cx).len(), 3);
+}

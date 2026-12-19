@@ -135,6 +135,26 @@ impl Explorer {
         self.highlight_edge(true, cx);
     }
 
+    /// Command-I in a menu uses the menu's targets, even when opened
+    /// outside the file list.
+    #[cfg(target_os = "macos")]
+    pub(super) fn menu_properties(
+        &mut self,
+        _: &crate::explorer::ShowProperties,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use super::MenuCommand::Properties;
+        let Some(menu) = self.context_menu.open.as_ref() else {
+            return;
+        };
+        if menu.level(0).iter().any(|entry| {
+            matches!(entry, MenuEntry::Item(item) if item.enabled && item.command == Properties)
+        }) {
+            self.run_menu_command(Properties, window, cx);
+        }
+    }
+
     /// A letter or digit: picks the row with that access key (`access_hit`), as Windows does.
     /// Shift counts as the letter; Ctrl and Alt make it a shortcut of something else.
     pub(super) fn menu_key(

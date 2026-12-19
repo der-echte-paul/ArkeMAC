@@ -54,6 +54,13 @@ impl Explorer {
             }
             self.cursor = Some(ix);
         }
+        // AppKit secondary clicks (including trackpad taps) open on press.
+        // Don't wait for a matching release or arm a Windows-style right drag.
+        if cfg!(target_os = "macos") {
+            window.prevent_default();
+            self.open_context_menu_with(event.position, event.modifiers.shift, window, cx);
+            return;
+        }
         // The menu opens on release (`right_press_released`), so the press can still become a
         // right-button drag. It is made now, so what it reads from Windows is under way (#278).
         self.note_right_press(event.position, cx);

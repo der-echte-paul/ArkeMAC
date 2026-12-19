@@ -164,6 +164,11 @@ impl Explorer {
                 .on_action(cx.listener(Self::menu_end))
                 .on_action(cx.listener(Self::menu_left))
                 .on_action(cx.listener(Self::menu_right))
+                .map(|keys| {
+                    #[cfg(target_os = "macos")]
+                    let keys = keys.on_action(cx.listener(Self::menu_properties));
+                    keys
+                })
                 .on_action(cx.listener(Self::menu_confirm))
                 .on_action(cx.listener(Self::menu_dismiss))
                 .on_key_down(cx.listener(Self::menu_key))
