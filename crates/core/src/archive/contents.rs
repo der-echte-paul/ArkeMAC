@@ -712,7 +712,13 @@ pub fn read_tree(
             let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(reader));
             scan_tar(tar.entries(), each)
         }
-        ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
+        #[cfg(target_os = "macos")]
+        ArchiveKind::TarZst => {
+            let reader = CountingReader::new(file, watch);
+            let mut tar = tar::Archive::new(super::zstd::ZstdEntry::tar(reader, total)?);
+            scan_tar(tar.entries(), each)
+        }
+        kind => {
             drop(file);
             system::scan(kind, archive, watch, opts.decode_legacy, each)
         }

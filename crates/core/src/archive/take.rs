@@ -161,10 +161,10 @@ impl Twin {
 }
 
 /// The name of `node` in a folder on the disk that has `taken` already: an archive can hold names
-/// side by side that are one on Windows (`A.txt` and `a.txt`), and none may get lost.
+/// side by side that are one on a case-insensitive volume (`A.txt` and `a.txt`), and none may get lost.
 fn own_name(node: &ArchiveNode<'_>, taken: &mut HashSet<String>) -> String {
     let fold = |name: &str| {
-        if cfg!(windows) {
+        if cfg!(any(windows, target_os = "macos")) {
             name.to_lowercase()
         } else {
             name.to_owned()
@@ -195,7 +195,7 @@ pub(super) struct Placing<'a> {
 }
 
 /// Takes items out of the archive `tree` was read from, each to the path given with it, folders
-/// with everything in them, all in one pass. Names in a folder that are one on Windows get a
+/// with everything in them, all in one pass. Names in a folder that are one on a case-insensitive volume get a
 /// number, so each of them comes out. `placed` is told of every file once it is complete, with
 /// the path it has.
 ///

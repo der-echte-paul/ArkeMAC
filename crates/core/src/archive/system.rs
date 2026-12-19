@@ -1,6 +1,6 @@
-//! Formats read by Windows' own libarchive: RAR and the xz / bzip2 / zstd tars.
+//! Formats read by the system libarchive: RAR and the xz / bzip2 / zstd tars.
 //!
-//! Two ways in, best first:
+//! macOS uses the system dylib. On Windows, in order of preference:
 //! 1. `archiveint.dll` (Windows 11 23H2 and later), loaded in-process ([`super::libarchive`]).
 //!    Names come back as UTF-16, so every name survives.
 //! 2. `tar.exe` (Windows 10 1803 and later, Server 2019+; [`super::bsdtar`]). Its front end
@@ -16,30 +16,31 @@ use super::{
 };
 use std::path::Path;
 
-/// Lists an archive with Windows' libarchive.
+/// Lists an archive with the system libarchive.
 pub(super) fn list(
     kind: ArchiveKind,
     path: &Path,
     max: usize,
     decode_legacy: &dyn Fn(&[u8]) -> String,
 ) -> Result<ArchiveListing, ArchiveError> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         if let Some(api) = super::libarchive::api() {
             return super::libarchive::list(api, kind, path, max, decode_legacy);
         }
+        #[cfg(windows)]
         if let Some(tar) = super::bsdtar::tar_exe() {
             return super::bsdtar::list(&tar, kind, path, max, decode_legacy);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (path, max, decode_legacy);
     Err(ArchiveError::SystemReaderMissing {
         format: kind.label(),
     })
 }
 
-/// Goes through the entries of an archive with Windows' libarchive.
+/// Goes through the entries of an archive with the system libarchive.
 pub(super) fn scan(
     kind: ArchiveKind,
     path: &Path,
@@ -47,16 +48,17 @@ pub(super) fn scan(
     decode_legacy: &dyn Fn(&[u8]) -> String,
     each: Each<'_>,
 ) -> Result<(), ArchiveError> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         if let Some(api) = super::libarchive::api() {
             return super::libarchive::scan(api, kind, path, watch, decode_legacy, each);
         }
+        #[cfg(windows)]
         if let Some(tar) = super::bsdtar::tar_exe() {
             return super::bsdtar::scan(&tar, kind, path, watch, decode_legacy, each);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (path, watch, decode_legacy, each);
     Err(ArchiveError::SystemReaderMissing {
         format: kind.label(),
@@ -65,32 +67,33 @@ pub(super) fn scan(
 
 /// The size of every file of the set at `path`; `None` when it is the one file.
 pub(super) fn size(kind: ArchiveKind, path: &Path) -> Option<u64> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     if kind == ArchiveKind::Rar {
         return Some(super::libarchive::size(kind, path));
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (kind, path);
     None
 }
 
-/// Takes entries out of an archive with Windows' libarchive.
+/// Takes entries out of an archive with the system libarchive.
 pub(super) fn extract(
     kind: ArchiveKind,
     archive: &Path,
     places: &Places<'_>,
     opts: &ExtractOptions<'_>,
 ) -> Result<ExtractSummary, ArchiveError> {
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     {
         if let Some(api) = super::libarchive::api() {
             return super::libarchive::extract(api, kind, archive, places, opts);
         }
+        #[cfg(windows)]
         if let Some(tar) = super::bsdtar::tar_exe() {
             return super::bsdtar::extract(&tar, kind, archive, places, opts);
         }
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (archive, places, opts);
     Err(ArchiveError::SystemReaderMissing {
         format: kind.label(),

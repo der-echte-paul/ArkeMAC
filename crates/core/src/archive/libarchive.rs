@@ -1,4 +1,4 @@
-//! Windows' own libarchive, `System32\archiveint.dll`, loaded at run time.
+//! The system libarchive, linked on macOS and loaded at runtime on Windows.
 //!
 //! Windows 11 23H2 added it for Explorer's RAR / 7z / tar.xz support, and it exports the normal
 //! libarchive C API by name. Using it in-process instead of `tar.exe` matters for names:
@@ -20,13 +20,16 @@ use std::ffi::{CStr, c_char, c_int, c_long, c_void};
 use std::fs;
 use std::io::{self, Read};
 use std::ops::ControlFlow;
+#[cfg(windows)]
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
+#[cfg(windows)]
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
+#[cfg(windows)]
 use windows::core::{PCSTR, w};
 
 /// `struct archive` (opaque).
@@ -54,15 +57,25 @@ const AE_IFDIR: u16 = 0o040_000;
 /// libarchive's read buffer per volume.
 const BLOCK_SIZE: usize = 64 * 1024;
 
-/// Declares the functions used, loaded by name from the DLL.
+/// Declares the functions linked on macOS or loaded by name from the Windows DLL.
 macro_rules! api {
-    ($($field:ident: fn($($arg:ty),*) -> $ret:ty = $symbol:literal;)*) => {
-        /// The libarchive functions Arke uses, resolved from archiveint.dll.
+    ($($(#[$attr:meta])* $field:ident: fn($($arg:ty),*) -> $ret:ty = $symbol:literal;)*) => {
+        /// The libarchive functions Arke uses.
         pub(super) struct Api {
-            $($field: unsafe extern "C" fn($($arg),*) -> $ret,)*
+            $($(#[$attr])* $field: unsafe extern "C" fn($($arg),*) -> $ret,)*
         }
 
         impl Api {
+            #[cfg(target_os = "macos")]
+            fn load() -> Option<Self> {
+                #[link(name = "archive")]
+                unsafe extern "C" {
+                    $($(#[$attr])* #[link_name = $symbol] fn $field($(_: $arg),*) -> $ret;)*
+                }
+                Some(Self { $($(#[$attr])* $field,)* })
+            }
+
+            #[cfg(windows)]
             fn load() -> Option<Self> {
                 // SAFETY: plain DLL load restricted to System32 (no current-directory or PATH
                 // search, so no planted copy). The module is never freed: the function pointers
@@ -72,7 +85,7 @@ macro_rules! api {
                 }
                 .ok()?;
                 Some(Self {
-                    $($field: {
+                    $($(#[$attr])* $field: {
                         // SAFETY: the name is a NUL-terminated literal and the module is loaded.
                         let proc = unsafe {
                             GetProcAddress(module, PCSTR(concat!($symbol, "\0").as_ptr()))
@@ -101,7 +114,12 @@ api! {
     support_format_tar: fn(*mut RawArchive) -> c_int = "archive_read_support_format_tar";
     support_filter_xz: fn(*mut RawArchive) -> c_int = "archive_read_support_filter_xz";
     support_filter_bzip2: fn(*mut RawArchive) -> c_int = "archive_read_support_filter_bzip2";
+    #[cfg(windows)]
     support_filter_zstd: fn(*mut RawArchive) -> c_int = "archive_read_support_filter_zstd";
+    #[cfg(target_os = "macos")]
+    open_filenames: fn(*mut RawArchive, *const *const c_char, usize) -> c_int
+        = "archive_read_open_filenames";
+    #[cfg(windows)]
     open_filenames_w: fn(*mut RawArchive, *const *const u16, usize) -> c_int
         = "archive_read_open_filenames_w";
     next_header: fn(*mut RawArchive, *mut *mut RawEntry) -> c_int = "archive_read_next_header";
@@ -110,11 +128,17 @@ api! {
     filter_bytes: fn(*mut RawArchive, c_int) -> i64 = "archive_filter_bytes";
     has_encrypted_entries: fn(*mut RawArchive) -> c_int
         = "archive_read_has_encrypted_entries";
+    #[cfg(target_os = "macos")]
+    entry_pathname_utf8: fn(*mut RawEntry) -> *const c_char = "archive_entry_pathname_utf8";
+    #[cfg(windows)]
     entry_pathname_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_pathname_w";
     entry_pathname: fn(*mut RawEntry) -> *const c_char = "archive_entry_pathname";
     entry_size: fn(*mut RawEntry) -> i64 = "archive_entry_size";
     entry_filetype: fn(*mut RawEntry) -> u16 = "archive_entry_filetype";
     entry_hardlink: fn(*mut RawEntry) -> *const c_char = "archive_entry_hardlink";
+    #[cfg(target_os = "macos")]
+    entry_hardlink_w: fn(*mut RawEntry) -> *const c_int = "archive_entry_hardlink_w";
+    #[cfg(windows)]
     entry_hardlink_w: fn(*mut RawEntry) -> *const u16 = "archive_entry_hardlink_w";
     entry_is_encrypted: fn(*mut RawEntry) -> c_int = "archive_entry_is_encrypted";
     entry_mtime_is_set: fn(*mut RawEntry) -> c_int = "archive_entry_mtime_is_set";
@@ -122,7 +146,7 @@ api! {
     entry_mtime_nsec: fn(*mut RawEntry) -> c_long = "archive_entry_mtime_nsec";
 }
 
-/// The DLL's API, loaded once; `None` before Windows 11 23H2 (or if an export is missing).
+/// The system API, loaded once; `None` before Windows 11 23H2 (or if an export is missing).
 pub(super) fn api() -> Option<&'static Api> {
     static API: OnceLock<Option<Api>> = OnceLock::new();
     API.get_or_init(Api::load).as_ref()
@@ -170,6 +194,7 @@ impl Drop for Reader<'_> {
 
 /// libarchive wants Windows paths as NUL-terminated UTF-16; long paths need the `\\?\` form
 /// because it calls CreateFileW directly.
+#[cfg(windows)]
 fn wide_path(path: &Path) -> Vec<u16> {
     let raw: Vec<u16> = path.as_os_str().encode_wide().collect();
     let long = raw.len() >= 240;
@@ -217,6 +242,9 @@ impl<'a> Reader<'a> {
             ArchiveKind::Rar => &[api.support_format_rar, api.support_format_rar5],
             ArchiveKind::TarXz => &[api.support_format_tar, api.support_filter_xz],
             ArchiveKind::TarBz2 => &[api.support_format_tar, api.support_filter_bzip2],
+            #[cfg(target_os = "macos")]
+            ArchiveKind::TarZst => unreachable!("decoded by ruzstd"),
+            #[cfg(windows)]
             ArchiveKind::TarZst => &[api.support_format_tar, api.support_filter_zstd],
             ArchiveKind::Zip | ArchiveKind::Tar | ArchiveKind::TarGz | ArchiveKind::SevenZip => &[],
         };
@@ -232,12 +260,34 @@ impl<'a> Reader<'a> {
                 });
             }
         }
-        let wide: Vec<Vec<u16>> = volumes.iter().map(|p| wide_path(p)).collect();
-        let mut names: Vec<*const u16> = wide.iter().map(Vec::as_ptr).collect();
-        names.push(std::ptr::null());
-        // SAFETY: `names` is a NULL-terminated array of NUL-terminated UTF-16 strings that
-        // outlives the call; libarchive copies the names while opening.
-        let status = unsafe { (api.open_filenames_w)(raw, names.as_ptr(), BLOCK_SIZE) };
+        #[cfg(target_os = "macos")]
+        let status = {
+            use std::ffi::CString;
+            let paths = volumes
+                .iter()
+                .map(|p| {
+                    CString::new(p.as_os_str().as_encoded_bytes()).map_err(|error| {
+                        ArchiveError::Open {
+                            path: p.clone(),
+                            source: io::Error::new(io::ErrorKind::InvalidInput, error),
+                        }
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            let mut names: Vec<_> = paths.iter().map(|p| p.as_ptr()).collect();
+            names.push(std::ptr::null());
+            // SAFETY: libarchive copies the NUL-terminated paths before returning.
+            unsafe { (api.open_filenames)(raw, names.as_ptr(), BLOCK_SIZE) }
+        };
+        #[cfg(windows)]
+        let status = {
+            let wide: Vec<Vec<u16>> = volumes.iter().map(|p| wide_path(p)).collect();
+            let mut names: Vec<*const u16> = wide.iter().map(Vec::as_ptr).collect();
+            names.push(std::ptr::null());
+            // SAFETY: `names` is a NULL-terminated array of NUL-terminated UTF-16 strings that
+            // outlives the call; libarchive copies the names while opening.
+            unsafe { (api.open_filenames_w)(raw, names.as_ptr(), BLOCK_SIZE) }
+        };
         if status != ARCHIVE_OK && status != ARCHIVE_WARN {
             reader.fatal |= status == ARCHIVE_FATAL;
             return Err(reader.classify(kind, status, true));
@@ -311,7 +361,22 @@ impl<'a> Reader<'a> {
         let api = self.api;
         // SAFETY: `entry` is the current entry (the function contract); the wide and narrow
         // strings libarchive returns for it are NUL-terminated and owned by the entry.
+        #[cfg(target_os = "macos")]
+        let name = {
+            // SAFETY: both names are owned by this entry and copied before advancing.
+            let mut ptr = unsafe { (api.entry_pathname_utf8)(entry) };
+            if ptr.is_null() {
+                ptr = unsafe { (api.entry_pathname)(entry) };
+            }
+            if ptr.is_null() {
+                Vec::new()
+            } else {
+                unsafe { CStr::from_ptr(ptr) }.to_bytes().to_vec()
+            }
+        };
+        #[cfg(windows)]
         let wide = unsafe { (api.entry_pathname_w)(entry) };
+        #[cfg(windows)]
         let name = if wide.is_null() {
             // No Unicode form: libarchive's bytes are in the ANSI code page, which
             // safe_relative_path decodes with the legacy decoder.

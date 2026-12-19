@@ -201,7 +201,7 @@ fn items_go_each_to_its_own_path() {
     }
 }
 
-/// Two names that are one on Windows are two files in the archive, and both come out.
+/// Two names that are one on a case-insensitive volume are two files in the archive, and both come out.
 #[test]
 fn names_that_differ_in_case_both_come_out() {
     let sb = Sandbox::new("take-to-case");
@@ -214,7 +214,11 @@ fn names_that_differ_in_case_both_come_out() {
     let options = opts(&cancel, &|_| {});
     let summary = extract_to(&path, &tree, &items, &|_| {}, &options).unwrap();
     assert_eq!((summary.files, summary.skipped_existing), (2, 0));
-    let second = if cfg!(windows) { "a (2).txt" } else { "a.txt" };
+    let second = if cfg!(any(windows, target_os = "macos")) {
+        "a (2).txt"
+    } else {
+        "a.txt"
+    };
     assert_eq!(found(&dest), ["A.txt", second]);
     assert_eq!(fs::read(dest.join(second)).unwrap(), b"lower");
 }
@@ -381,10 +385,10 @@ fn cancelling_leaves_no_part_of_a_file() {
     }
 }
 
-/// Single files out of what Windows reads, through each of its readers.
-#[cfg(windows)]
+/// Single files through the system archive readers.
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
-fn items_come_out_of_the_formats_windows_reads() {
+fn items_come_out_of_the_system_archive_reader() {
     let sb = Sandbox::new("take-system");
     let rar = sb.0.join("x.rar");
     let file = |name, data: &[u8]| rar_sums::build::file(name, data, Some(crc32fast::hash(data)));
@@ -394,6 +398,7 @@ fn items_come_out_of_the_formats_windows_reads() {
         file("c.txt", b"third"),
     ];
     fs::write(&rar, rar_sums::build::archive(false, &files)).unwrap();
+    #[cfg(windows)]
     if libarchive::api().is_none() && system_tar().is_none() {
         return;
     }
@@ -420,6 +425,7 @@ fn items_come_out_of_the_formats_windows_reads() {
             libarchive::extract(api, kind, &rar, places, &options)
         });
     }
+    #[cfg(windows)]
     if let Some(tar) = system_tar() {
         check("tar", &|places| {
             bsdtar::extract(&tar, kind, &rar, places, &options)
@@ -428,5 +434,47 @@ fn items_come_out_of_the_formats_windows_reads() {
         check("staged", &|places| {
             bsdtar::extract_staged(&tar, kind, &rar, sums.as_ref(), places, &options)
         });
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn mac_archive_reads_compressed_tars() {
+    use ruzstd::encoding::{CompressionLevel, compress_to_vec};
+    let sb = Sandbox::new("mac-tars");
+    fs::write(sb.0.join("a.txt"), b"hello").unwrap();
+    let cancel = AtomicBool::new(false);
+    for (ext, flag) in [("xz", "-cJf"), ("bz2", "-cjf"), ("zst", "")] {
+        let path = sb.0.join(format!("Bücher.tar.{ext}"));
+        if ext == "zst" {
+            let mut raw = Vec::new();
+            write_tar(&mut raw, &[("a.txt", b"hello")]);
+            let frames: Vec<_> = raw
+                .chunks(512)
+                .flat_map(|chunk| compress_to_vec(chunk, CompressionLevel::Fastest))
+                .collect();
+            fs::write(&path, frames).unwrap();
+        } else {
+            assert!(
+                std::process::Command::new("/usr/bin/tar")
+                    .env("COPYFILE_DISABLE", "1")
+                    .current_dir(&sb.0)
+                    .arg(flag)
+                    .arg(&path)
+                    .arg("a.txt")
+                    .status()
+                    .unwrap()
+                    .success()
+            );
+        }
+        let kind = archive_kind(path.file_name().unwrap().to_str().unwrap()).unwrap();
+        let listing = list_path(kind, &path, 10, &fake_big5).unwrap();
+        assert_eq!(listing.items[0].path, "a.txt");
+        let tree = tree_of(&path);
+        let item = tree.find("a.txt").unwrap();
+        let read = read_item(&path, &tree, item, 100, &opts(&cancel, &|_| {}))
+            .unwrap()
+            .unwrap();
+        assert_eq!(read.bytes, b"hello");
     }
 }

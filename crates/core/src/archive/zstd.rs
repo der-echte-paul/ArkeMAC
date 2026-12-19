@@ -30,12 +30,22 @@ pub(super) struct ZstdEntry<R: Read> {
     /// Compressed size: the raw bytes there are.
     packed: u64,
     crc: crc32fast::Hasher,
-    expected: u32,
+    expected: Option<u32>,
 }
 
 impl<R: Read> ZstdEntry<R> {
     /// `raw`: the entry's compressed bytes, `packed` of them; `crc`: its CRC-32 from the zip.
     pub(super) fn new(raw: R, packed: u64, crc: u32) -> io::Result<Self> {
+        Self::stream(raw, packed, Some(crc))
+    }
+
+    // Apple's zstd filter can launch an external helper. Decode in-process instead.
+    #[cfg(target_os = "macos")]
+    pub(super) fn tar(raw: R, packed: u64) -> Result<Self, super::ArchiveError> {
+        Self::stream(raw, packed, None).map_err(|source| super::ArchiveError::NotTar { source })
+    }
+
+    fn stream(raw: R, packed: u64, expected: Option<u32>) -> io::Result<Self> {
         let decoder = StreamingDecoder::new(Counted {
             inner: raw,
             read: 0,
@@ -45,7 +55,7 @@ impl<R: Read> ZstdEntry<R> {
             decoder: Some(decoder),
             packed,
             crc: crc32fast::Hasher::new(),
-            expected: crc,
+            expected,
         })
     }
 }
@@ -58,7 +68,9 @@ impl<R: Read> Read for ZstdEntry<R> {
             };
             let n = decoder.read(buf)?;
             if n > 0 || buf.is_empty() {
-                self.crc.update(&buf[..n]);
+                if self.expected.is_some() {
+                    self.crc.update(&buf[..n]);
+                }
                 return Ok(n);
             }
             // A frame ended: another follows while raw bytes are left.
@@ -72,7 +84,10 @@ impl<R: Read> Read for ZstdEntry<R> {
                 self.decoder = Some(next);
                 continue;
             }
-            if self.crc.clone().finalize() != self.expected {
+            if self
+                .expected
+                .is_some_and(|crc| self.crc.clone().finalize() != crc)
+            {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidData,
                     "zstd entry: CRC-32 mismatch",

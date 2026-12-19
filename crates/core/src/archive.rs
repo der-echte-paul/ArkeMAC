@@ -1,8 +1,8 @@
 //! Archives: zip, tar and tar.gz in Rust; 7z in Rust (`sevenz`); RAR and tar.xz/.bz2/.zst through
-//! Windows' own libarchive (`system`). Background threads only (heavy file I/O).
+//! the system libarchive (`system`), except tar.zst on macOS (ruzstd). Background threads only (heavy file I/O).
 //!
-//! No RAR decoder is linked: the UnRAR license isn't AGPL-compatible, and libarchive's own RAR
-//! reader is only used as the copy Windows ships (archiveint.dll, or tar.exe on older systems).
+//! Only the operating system's libarchive is used for RAR (archiveint.dll or tar.exe on
+//! Windows, libarchive.dylib on macOS). No UnRAR code is bundled.
 //! Split sets (`x.7z.001`, `x.zip.001`, and `x.zip` with `x.z01`...) are read as one file (`split`).
 //! Every format's entries go through the same `safe_relative_path` and `write_new_file` below, so
 //! the rules are the same for all of them, the mark of the web included (`mark`).
@@ -35,10 +35,10 @@ mod bsdtar;
 mod contents;
 mod dates;
 mod edit;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod libarchive;
 mod mark;
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 mod rar_sums;
 mod records;
 mod sevenz;
@@ -194,7 +194,7 @@ pub enum ArchiveError {
         /// Method name as reported by the decoder.
         method: String,
     },
-    /// Windows' libarchive doesn't recognize the file as the expected format.
+    /// the system libarchive doesn't recognize the file as the expected format.
     #[error("{}", t!("archive.not_format", format = .format, error = .source))]
     NotSystemFormat {
         /// Format label (`RAR`, `tar.xz`...).
@@ -203,7 +203,7 @@ pub enum ArchiveError {
         #[source]
         source: SystemReaderError,
     },
-    /// Windows' libarchive failed in the middle of the archive.
+    /// the system libarchive failed in the middle of the archive.
     #[error("{}", t!("archive.corrupt", error = .source))]
     CorruptSystem {
         /// What libarchive reported.
@@ -343,7 +343,7 @@ impl Unchangeable {
     }
 }
 
-/// An error reported by Windows' libarchive (archiveint.dll) or by tar.exe.
+/// An error reported by the system libarchive (archiveint.dll) or by tar.exe.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("{message}")]
 pub struct SystemReaderError {
@@ -362,21 +362,21 @@ pub enum ArchiveKind {
     Tar,
     /// Gzip-compressed tar (`.tar.gz`, `.tgz`).
     TarGz,
-    /// xz-compressed tar (`.tar.xz`, `.txz`), read by Windows' libarchive.
+    /// xz-compressed tar (`.tar.xz`, `.txz`), read by the system libarchive.
     TarXz,
-    /// bzip2-compressed tar (`.tar.bz2`, `.tbz2`, `.tbz`), read by Windows' libarchive.
+    /// bzip2-compressed tar (`.tar.bz2`, `.tbz2`, `.tbz`), read by the system libarchive.
     TarBz2,
-    /// Zstandard-compressed tar (`.tar.zst`, `.tzst`), read by Windows' libarchive.
+    /// Zstandard-compressed tar (`.tar.zst`, `.tzst`), read by ruzstd on macOS and libarchive on Windows.
     TarZst,
     /// `.7z`, decoded in-process (sevenz-rust2).
     SevenZip,
-    /// `.rar` (RAR4 and RAR5, and the first volume of a `.partN.rar` set), read by Windows'
-    /// libarchive.
+    /// `.rar` (RAR4 and RAR5, and the first volume of a `.partN.rar` set), read by the
+    /// system libarchive.
     Rar,
 }
 
 impl ArchiveKind {
-    /// Whether the archive must be read from a file on disk (Windows' libarchive opens files by
+    /// Whether the archive must be read from a file on disk (the system libarchive opens files by
     /// path, and multi-volume sets need the sibling files), so [`list_path`] is needed instead of
     /// [`list`].
     pub const fn needs_path(self) -> bool {
@@ -508,8 +508,8 @@ fn rar_part(stem: &str) -> Option<RarPart> {
 
 /// Byte range of the last run of ASCII digits in `stem` (at most 9 digits, so it fits a `u64`).
 #[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "RAR sets open through libarchive, Windows only")
+    not(any(windows, target_os = "macos", test)),
+    expect(dead_code, reason = "RAR sets open through libarchive")
 )]
 fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
     let bytes = stem.as_bytes();
@@ -525,8 +525,8 @@ fn last_digit_run(stem: &str) -> Option<(usize, usize)> {
 /// `x.rar`, `x.r00`, `x.r01`...), in order and stopping at the first missing one. Just `first` for a
 /// single-volume archive.
 #[cfg_attr(
-    all(not(windows), not(test)),
-    expect(dead_code, reason = "RAR sets open through libarchive, Windows only")
+    not(any(windows, target_os = "macos", test)),
+    expect(dead_code, reason = "RAR sets open through libarchive")
 )]
 fn rar_volumes(first: &Path) -> Vec<PathBuf> {
     let mut out = vec![first.to_path_buf()];
@@ -661,7 +661,7 @@ pub fn folder_name_for(archive_name: &str) -> String {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ExtractProgress {
     /// Progress and total (uncompressed size for zip and 7z; compressed bytes read for tar and the
-    /// formats read by Windows' libarchive).
+    /// formats read by the system libarchive).
     pub done: u64,
     /// Final value of `done` (same unit).
     pub total: u64,
@@ -776,11 +776,19 @@ fn take_out(
             let mut tar = tar::Archive::new(flate2::read::GzDecoder::new(counting));
             extract_tar(tar.entries(), &read, total, None, places, opts)
         }
+        #[cfg(target_os = "macos")]
+        ArchiveKind::TarZst => {
+            let counting = CountingReader::new(file, watch);
+            let read = counting.read_counter();
+            let read = || read.load(Ordering::Relaxed);
+            let mut tar = tar::Archive::new(zstd::ZstdEntry::tar(counting, total)?);
+            extract_tar(tar.entries(), &read, total, None, places, opts)
+        }
         ArchiveKind::SevenZip => {
             let source = Source::open(file, archive, kind)?;
             sevenz::extract(CountingReader::new(source, watch), places, opts)
         }
-        ArchiveKind::TarXz | ArchiveKind::TarBz2 | ArchiveKind::TarZst | ArchiveKind::Rar => {
+        kind => {
             // Opened above only to report a missing or locked file the same way for every kind.
             drop(file);
             system::extract(kind, archive, places, opts)
@@ -1383,8 +1391,23 @@ pub fn list_path(
     })?;
     // `kind` is the name's; the bytes decide (a compressed tar called `x.tar`).
     let kind = kind_of_file(&mut file, path, kind)?;
+    #[cfg(target_os = "macos")]
+    if kind == ArchiveKind::TarZst {
+        let len = file
+            .metadata()
+            .map_err(|source| ArchiveError::Open {
+                path: path.to_path_buf(),
+                source,
+            })?
+            .len();
+        return list_tar(
+            zstd::ZstdEntry::tar(BufReader::new(file), len)?,
+            max,
+            decode_legacy,
+        );
+    }
     if kind.needs_path() {
-        // Windows' libarchive opens the file itself (and its other volumes).
+        // The system libarchive opens the file itself (and its other volumes).
         drop(file);
         return system::list(kind, path, max, decode_legacy);
     }
