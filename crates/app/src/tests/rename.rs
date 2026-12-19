@@ -3,6 +3,34 @@
 use super::*;
 
 #[gpui::test]
+fn enter_opens_by_default_and_can_switch_to_rename(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let root = if cfg!(windows) { r"C:\root" } else { "/root" };
+    let docs = Path::new(root).join("docs");
+    fs.insert_dir(root, vec![dir("docs")]);
+    fs.insert_dir(&docs, vec![file("report.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), root);
+    wait_until(cx, &view, "load", loaded(root));
+
+    cx.simulate_keystrokes("home enter");
+    wait_until(cx, &view, "open folder", loaded(docs.to_str().unwrap()));
+    cx.simulate_keystrokes("home enter");
+    wait_until(cx, &view, "open file", |_| !shell.opened.lock().is_empty());
+    assert_eq!(shell.opened.lock()[0], docs.join("report.txt"));
+
+    cx.update(|_, cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.update(|s| s.enter_to_open = false, cx)
+        });
+    });
+    cx.simulate_keystrokes("enter");
+    view.update(cx, |v, _| assert!(v.renaming.is_some()));
+    cx.simulate_keystrokes("enter");
+    view.update(cx, |v, _| assert!(v.renaming.is_none()));
+}
+
+#[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn inline_rename_validates_names(cx: &mut TestAppContext) {
     let fs = FakeFs::new();

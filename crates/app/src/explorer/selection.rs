@@ -641,6 +641,23 @@ impl Explorer {
         cx.notify();
     }
 
+    pub(super) fn list_enter(
+        &mut self,
+        _: &super::ListEnter,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if crate::settings::SettingsStore::global(cx)
+            .read(cx)
+            .settings
+            .enter_to_open
+        {
+            self.open_selected(&OpenSelected, window, cx);
+        } else {
+            self.rename_file(&super::RenameFile, window, cx);
+        }
+    }
+
     pub(super) fn open_selected(
         &mut self,
         _: &OpenSelected,

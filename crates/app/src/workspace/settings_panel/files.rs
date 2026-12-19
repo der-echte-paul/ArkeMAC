@@ -124,6 +124,14 @@ fn thumbnail_controls(s: &Settings, cx: &mut Context<SettingsPanel>) -> AnyEleme
 
 // Browsing › Clicking and navigating.
 on_off_row!(
+    enter_to_open,
+    Icon::Folder,
+    t!("settings.enter_to_open"),
+    Some(t!("settings.enter_to_open_desc")),
+    "enter-to-open",
+    enter_to_open
+);
+on_off_row!(
     single_click,
     Icon::ArrowRight,
     t!("settings.single_click"),

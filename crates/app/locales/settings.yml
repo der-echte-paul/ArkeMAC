@@ -2709,6 +2709,38 @@ settings.hide_dotfiles_desc:
   it: Ad esempio .git e .vscode
   pl: Takie jak .git i .vscode
   uk: Наприклад, .git і .vscode
+settings.enter_to_open:
+  en: "Open files and folders with Enter or Return"
+  zh-TW: "按 Enter 或 Return 開啟檔案和資料夾"
+  zh-CN: "按 Enter 或 Return 打开文件和文件夹"
+  de: "Dateien und Ordner mit Enter oder Return öffnen"
+  es: "Abrir archivos y carpetas con Intro o Retorno"
+  pt-BR: "Abrir arquivos e pastas com Enter ou Return"
+  ja: "Enter または Return でファイルやフォルダーを開く"
+  ru: "Открывать файлы и папки клавишей Enter или Return"
+  fr: "Ouvrir les fichiers et dossiers avec Entrée ou Retour"
+  ko: "Enter 또는 Return 키로 파일 및 폴더 열기"
+  th: "เปิดไฟล์และโฟลเดอร์ด้วย Enter หรือ Return"
+  vi: "Mở tệp và thư mục bằng Enter hoặc Return"
+  it: "Apri file e cartelle con Invio o Return"
+  pl: "Otwieraj pliki i foldery klawiszem Enter lub Return"
+  uk: "Відкривати файли й папки клавішею Enter або Return"
+settings.enter_to_open_desc:
+  en: "When off, the key starts renaming."
+  zh-TW: "關閉時，按此鍵可重新命名。"
+  zh-CN: "关闭时，按此键可重命名。"
+  de: "Wenn ausgeschaltet, startet die Taste das Umbenennen."
+  es: "Si se desactiva, la tecla permite cambiar el nombre."
+  pt-BR: "Quando desativado, a tecla inicia a renomeação."
+  ja: "オフにすると、このキーで名前の変更を開始します。"
+  ru: "Если отключено, клавиша запускает переименование."
+  fr: "Si cette option est désactivée, la touche permet de renommer la sélection."
+  ko: "끄면 이 키로 이름 변경을 시작합니다."
+  th: "เมื่อปิด ปุ่มนี้จะใช้เปลี่ยนชื่อ"
+  vi: "Khi tắt, phím này dùng để đổi tên."
+  it: "Se disattivata, il tasto consente di rinominare la selezione."
+  pl: "Po wyłączeniu tej opcji klawisz służy do zmiany nazwy."
+  uk: "Якщо вимкнено, клавіша запускає перейменування."
 settings.single_click:
   en: "Open items with a single click"
   zh-TW: "按一下就開啟"

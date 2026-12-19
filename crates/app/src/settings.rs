@@ -1221,6 +1221,8 @@ pub(crate) struct Settings {
     pub(crate) hide_dotfiles: bool,
     /// Show protected system files (hidden + system). Hidden by default even when hidden items are shown.
     pub(crate) show_protected: bool,
+    /// Enter in the file list opens the selection. When off, it starts inline rename.
+    pub(crate) enter_to_open: bool,
     /// Open with a single click instead of double.
     pub(crate) single_click: bool,
     /// With [`single_click`](Self::single_click): resting the pointer on an item selects it, as
@@ -1493,6 +1495,7 @@ impl Default for Settings {
             // As every Linux file manager does: the home folder is full of them.
             hide_dotfiles: cfg!(unix),
             show_protected: false,
+            enter_to_open: true,
             single_click: false,
             point_to_select: true,
             full_dates: false,

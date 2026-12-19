@@ -208,6 +208,7 @@ actions!(
         /// key can be changed or cleared.
         SpacePreview,
         Escape,
+        ListEnter,
         OpenSelected,
         OpenInNewTab,
         /// The folder under the cursor opens in the other side of a split tab, splitting it first
@@ -314,10 +315,7 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("space", SpacePreview, list),
         KeyBinding::new("shift-space", SpacePreview, list),
         KeyBinding::new("escape", Escape, list),
-        #[cfg(not(target_os = "macos"))]
-        KeyBinding::new("enter", OpenSelected, list),
-        #[cfg(target_os = "macos")]
-        KeyBinding::new("enter", RenameFile, list),
+        KeyBinding::new("enter", ListEnter, list),
         #[cfg(target_os = "macos")]
         KeyBinding::new("cmd-o", OpenSelected, list),
         #[cfg(target_os = "macos")]

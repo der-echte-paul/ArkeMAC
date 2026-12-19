@@ -382,14 +382,6 @@ pub(crate) static COMMANDS: &[Command] = &[
         ["shift-delete"],
         crate::explorer::ops::DeletePermanently
     ),
-    #[cfg(target_os = "macos")]
-    command!(
-        "rename",
-        LIST,
-        ["enter", "f2"],
-        crate::explorer::ops::RenameFile
-    ),
-    #[cfg(not(target_os = "macos"))]
     command!("rename", EXPLORER, ["f2"], crate::explorer::ops::RenameFile),
     command!(
         files "new_folder",

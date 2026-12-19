@@ -799,6 +799,13 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .holds(on_off!(point_to_select)),
     Row::new(
+        (P::Browsing, G::Clicking, 25),
+        "enter-to-open",
+        "settings.enter_to_open",
+        files::enter_to_open,
+    )
+    .holds(on_off!(enter_to_open)),
+    Row::new(
         (P::Browsing, G::Clicking, 30),
         "show-checkboxes",
         "settings.checkboxes",
