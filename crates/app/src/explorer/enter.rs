@@ -2,7 +2,7 @@
 //! folder in Arke when the system has its own file manager for the type or nothing at all
 //! (`Shell::opens_as_folder`), or Arke itself; a program the user chose for the type gets the file
 //! instead. "Open as a folder" in the menus goes in either way, and so does a path that leads
-//! through the archive.
+//! through the archive. On macOS, ZIP files always open inside Arke.
 //!
 //! What the default program is comes from the system, so it is asked on the thread the file would
 //! have been handed over on: the UI thread only looks at the name.
@@ -66,6 +66,15 @@ pub(crate) fn place_through(path: &Path) -> Option<PathBuf> {
 
 /// Whether opening the archive `path` goes into it rather than to a program. Background thread.
 pub(crate) fn opens_here(shell: &dyn Shell, path: &Path) -> bool {
+    // Sending a ZIP to macOS can extract it immediately. Keep browsing and
+    // extraction separate, regardless of the app associated with ZIP files.
+    #[cfg(target_os = "macos")]
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+    {
+        return true;
+    }
     shell.opens_as_folder(path) || shell.opens_with_arke(path)
 }
 

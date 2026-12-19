@@ -552,3 +552,51 @@ fn other_programs_read_files_out_of_an_archive() {
         std::thread::sleep(Duration::from_millis(5));
     }
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_zip_double_click_browses_without_extracting(cx: &mut TestAppContext) {
+    use gpui::{Modifiers, MouseButton, MouseDownEvent, MouseUpEvent};
+    let world = World::new();
+    let name = "Photos.ZIP";
+    make_zip(&world.path(name));
+    let (_, view, cx) = world.window(cx, world.dir.path());
+    let at = cx.debug_bounds("name:Photos.ZIP").unwrap().center();
+    for click_count in [1, 2] {
+        cx.simulate_event(MouseDownEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+            first_mouse: false,
+        });
+        cx.simulate_event(MouseUpEvent {
+            button: MouseButton::Left,
+            position: at,
+            modifiers: Modifiers::none(),
+            click_count,
+        });
+        cx.run_until_parked();
+    }
+    wait_until(
+        cx,
+        &view,
+        "ZIP opens in the current pane",
+        loaded(&text(&world.root(name))),
+    );
+    assert_eq!(
+        view.update(cx, |v, _| names(v)),
+        ["docs", "note.txt", "page.pdf"]
+    );
+    assert!(world.shell.opened.lock().is_empty());
+    assert!(!world.path("Photos").exists() && !world.path("note.txt").exists());
+    right_click(&view, cx, None);
+    assert!(view.update(cx, |v, _| {
+        v.context_menu
+            .open
+            .as_ref()
+            .unwrap()
+            .commands()
+            .contains(&MenuCommand::ExtractAll)
+    }));
+}
