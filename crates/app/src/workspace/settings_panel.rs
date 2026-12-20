@@ -46,6 +46,8 @@ mod arrangement;
 mod backup;
 mod context_menu;
 mod exclude_box;
+#[cfg(target_os = "macos")]
+mod favorites;
 mod files;
 mod general;
 #[cfg(target_os = "macos")]

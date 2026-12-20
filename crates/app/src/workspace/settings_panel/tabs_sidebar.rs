@@ -141,7 +141,7 @@ pub(super) fn sidebar_peek(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyE
 pub(super) fn sidebar_follow(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     card(
         Icon::Subfolders,
-        t!("settings.sidebar_follow"),
+        t!(crate::settings::SIDEBAR_FOLLOW_LABEL),
         None,
         switch("sidebar-follow", p.s.sidebar_follow, |st| {
             st.sidebar_follow = !st.sidebar_follow;

@@ -38,6 +38,22 @@ place.applications:
   it: Applicazioni
   pl: Aplikacje
   uk: Програми
+place.mac_desktop:
+  en: Desktop
+  zh-TW: 桌面
+  zh-CN: 桌面
+  de: Schreibtisch
+  es: Escritorio
+  pt-BR: Área de Trabalho
+  ja: デスクトップ
+  ru: "Рабочий стол"
+  fr: "Bureau"
+  ko: "바탕 화면"
+  th: "เดสก์ท็อป"
+  vi: Màn hình chính
+  it: Desktop
+  pl: Pulpit
+  uk: Робочий стіл
 place.desktop:
   en: Desktop
   zh-TW: 桌面

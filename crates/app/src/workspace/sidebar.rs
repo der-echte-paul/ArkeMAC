@@ -57,6 +57,8 @@ mod tiles;
 mod tree;
 
 pub(super) use favorites::home_favorites;
+#[cfg(target_os = "macos")]
+pub(super) use favorites::named as named_favorites;
 pub(super) use layout::{SectionRuns, TABS_GIVE_WAY, scrolling};
 pub(super) use menu::{MenuFor, SidebarMenu, file_menu};
 pub(super) use sections::{section_hidden, section_menu};

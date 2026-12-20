@@ -289,7 +289,7 @@ fn every_page_is_searched(cx: &mut TestAppContext) {
             4,
             &[
                 "settings.sidebar_peek",
-                "settings.sidebar_follow",
+                crate::settings::SIDEBAR_FOLLOW_LABEL,
                 "settings.recycle_pinned",
                 "home.title",
                 "home.drives",
@@ -540,4 +540,64 @@ fn mac_permissions_check_all_then_one(cx: &mut TestAppContext) {
     click_drawn(cx, "check-downloads");
     cx.run_until_parked();
     assert_eq!(checks(cx), [0, 1, 2, 3, 4, 5, 2]);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_favorite_switch_updates_the_sidebar(cx: &mut TestAppContext) {
+    let (ws, cx) = settings_window(cx);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "places", |v| !v.places.is_empty());
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1050.)));
+    settings_category(cx, &t!("settings.page_sidebar_home"));
+    settle(cx);
+    let places = view.update(cx, |v, _| Arc::clone(&v.places));
+    let path = &places[0].path;
+    let id = r"favorite-folder-C:\home\Desktop";
+    for want in [false, true] {
+        click_drawn(cx, id);
+        settle(cx);
+        assert_eq!(
+            cx.update(|_, cx| crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .is_pinned(path, &places)),
+            want
+        );
+    }
+    assert!(search(cx, "This Mac").iter().any(|(page, _)| *page == 4));
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_favorite_folder_picker_reorder_and_remove(cx: &mut TestAppContext) {
+    let (ws, cx) = settings_window(cx);
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "places", |v| !v.places.is_empty());
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1050.)));
+    settings_category(cx, &t!("settings.page_sidebar_home"));
+    settle(cx);
+    let places = view.update(cx, |v, _| Arc::clone(&v.places));
+    let tiles = |cx: &mut VisualTestContext| {
+        cx.update(|_, cx| {
+            crate::settings::SettingsStore::global(cx)
+                .read(cx)
+                .settings
+                .tiles(&places)
+        })
+    };
+    let original = tiles(cx);
+    click_drawn(cx, "add-favorite-folder");
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.directories && options.multiple && !options.files);
+        Some(vec![PathBuf::from("/work")])
+    });
+    settle(cx);
+    assert_eq!(tiles(cx).last().unwrap(), Path::new("/work"));
+    click_drawn(cx, "favorite-up-1");
+    settle(cx);
+    assert_eq!(tiles(cx)[0], Path::new("/work"));
+    click_drawn(cx, "favorite-remove-0");
+    settle(cx);
+    assert_eq!(tiles(cx), original);
 }

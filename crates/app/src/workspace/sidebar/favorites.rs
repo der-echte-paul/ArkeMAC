@@ -651,7 +651,7 @@ fn tiles_of(
 }
 
 /// The favorites `paths` with the names and icons they show.
-fn named(
+pub(in crate::workspace) fn named(
     settings: &crate::settings::Settings,
     places: &[Place],
     paths: Vec<PathBuf>,

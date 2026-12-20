@@ -138,6 +138,8 @@ pub(super) enum GroupId {
     Tabs,
     Windows,
     Sidebar,
+    #[cfg(target_os = "macos")]
+    Favorites,
     Copy,
     Delete,
     SearchTop,
@@ -277,6 +279,8 @@ pub(super) static GROUPS: &[GroupDef] = &[
         PageId::SidebarHome,
         Some("settings.group_sidebar"),
     ),
+    #[cfg(target_os = "macos")]
+    GroupDef::bare(GroupId::Favorites, PageId::SidebarHome),
     GroupDef::boxed(
         GroupId::Copy,
         PageId::FileOps,
@@ -1103,10 +1107,14 @@ pub(super) static ROWS: &[Row] = &[
     Row::new(
         (P::SidebarHome, G::Sidebar, 20),
         "sidebar-follow",
-        "settings.sidebar_follow",
+        crate::settings::SIDEBAR_FOLLOW_LABEL,
         tabs_sidebar::sidebar_follow,
     )
-    .words(&["this pc", "tree"])
+    .words(if cfg!(target_os = "macos") {
+        &["scope.mac", "tree"]
+    } else {
+        &["this pc", "tree"]
+    })
     .holds(on_off!(sidebar_follow)),
     // The sections shown and their order are arranged in the sidebar itself (`layout.rs`,
     // R-10): hidden ones come back from its menus, and "Reset all" keeps them as the user's own.
@@ -1164,6 +1172,14 @@ pub(super) static ROWS: &[Row] = &[
     .sub()
     .words(&["home", "hide", "history", "privacy"])
     .holds(on_off!(home_recent_files)),
+    #[cfg(target_os = "macos")]
+    Row::new(
+        (P::SidebarHome, G::Favorites, 10),
+        "sidebar-favorites",
+        "sidebar.favorites",
+        super::favorites::editor,
+    )
+    .words(&["favorites", "sidebar.favorites"]),
     // File operations.
     Row::new(
         (P::FileOps, G::Copy, 10),

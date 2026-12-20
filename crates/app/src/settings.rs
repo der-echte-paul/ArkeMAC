@@ -33,6 +33,12 @@ pub(crate) const RECENT_MAX: usize = 50;
 /// Max favorite tiles; further pins go to the list below.
 pub(crate) const FAVORITES_MAX: usize = 12;
 
+pub(crate) const SIDEBAR_FOLLOW_LABEL: &str = if cfg!(target_os = "macos") {
+    "settings.sidebar_follow_mac"
+} else {
+    "settings.sidebar_follow"
+};
+
 /// Where a pin ended up.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PinPlace {

@@ -21,7 +21,7 @@ pub(super) fn places(home: &Path) -> Vec<Place> {
         kind: PlaceKind::Folder(KnownFolder::Applications),
     });
     for (name, label, folder) in [
-        ("Desktop", "place.desktop", KnownFolder::Desktop),
+        ("Desktop", "place.mac_desktop", KnownFolder::Desktop),
         ("Downloads", "place.downloads", KnownFolder::Downloads),
         ("Documents", "place.documents", KnownFolder::Documents),
         ("Pictures", "place.pictures", KnownFolder::Pictures),

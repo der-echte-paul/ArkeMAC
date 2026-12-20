@@ -252,7 +252,7 @@ impl Item {
             Self::NewTab(_) => t!("settings.new_tab"),
             Self::Start(_) => t!("settings.start"),
             Self::NavScope(_) => t!("settings.nav_scope"),
-            Self::SidebarFollow(_) => t!("settings.sidebar_follow"),
+            Self::SidebarFollow(_) => t!(crate::settings::SIDEBAR_FOLLOW_LABEL),
             Self::Checkboxes(_) => t!("settings.checkboxes"),
             Self::ConfirmRecycle(_) => t!("settings.confirm_recycle"),
             Self::DragDefault(_) => t!("settings.drag_default"),
