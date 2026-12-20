@@ -1,0 +1,32 @@
+# Native shell runners: macOS with Bash and Xcode (including Metal),
+# Windows x64 with PowerShell, MSVC and the Windows SDK. Both need rustup.
+stages:
+  - build
+
+variables:
+  ARKE_BUILD_PROFILE: "release-fast"
+  ARKE_COMMIT: "$CI_COMMIT_SHORT_SHA"
+
+build-macos:
+  stage: build
+  tags: [macos]
+  script:
+    - ./packaging/macos/dmg.sh
+  artifacts:
+    name: "Arke-macOS-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/Arke-*-macOS-*.dmg
+    expire_in: 14 days
+
+build-windows:
+  stage: build
+  tags: [windows]
+  script:
+    - cargo build --locked --profile "$env:ARKE_BUILD_PROFILE" --target x86_64-pc-windows-msvc --target-dir target --bin arke
+    - New-Item -ItemType Directory -Force -Path dist | Out-Null
+    - Copy-Item "target/x86_64-pc-windows-msvc/$env:ARKE_BUILD_PROFILE/arke.exe" dist/arke.exe -ErrorAction Stop
+  artifacts:
+    name: "Arke-Windows-x64-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/arke.exe
+    expire_in: 14 days
