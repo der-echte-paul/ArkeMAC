@@ -44,10 +44,10 @@ use arke_core::filetype::{FileKind, MAX_THUMBNAIL_SOURCE, can_thumbnail, wants_s
 use arke_core::site::{Site, off_disk, site_of};
 use arke_core::thumbs::{THUMBNAIL_SIZE, Thumbnail, decode_thumbnail};
 use gpui::{
-    AnyElement, App, Bounds, Context, DispatchPhase, DragMoveEvent, Entity, ExternalPaths,
-    InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent,
-    MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage, SharedString,
-    StyleRefinement, Styled, WeakEntity, Window, canvas, div,
+    AnyElement, App, AppContext as _, Bounds, Context, DispatchPhase, DragMoveEvent, Entity,
+    ExternalPaths, InteractiveElement, IntoElement, Modifiers, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, ParentElement, Pixels, PlatformInput, Point, Render, RenderImage,
+    SharedString, StyleRefinement, Styled, WeakEntity, Window, canvas, div,
 };
 use rust_i18n::t;
 
@@ -122,9 +122,21 @@ impl gpui::Global for RecycledDragStart {}
 /// Shelf items being dragged.
 #[derive(Clone)]
 pub(crate) struct ShelfDrag {
-    pub(crate) paths: Arc<Vec<PathBuf>>,
+    paths: Arc<Vec<PathBuf>>,
+    is_dir: Vec<bool>,
     /// Icon for the drag card
-    pub(crate) kind: FileKind,
+    kind: FileKind,
+}
+
+impl ShelfDrag {
+    pub(crate) fn new(items: impl IntoIterator<Item = (PathBuf, bool)>, kind: FileKind) -> Self {
+        let (paths, is_dir) = items.into_iter().unzip();
+        Self {
+            paths: Arc::new(paths),
+            is_dir,
+            kind,
+        }
+    }
 }
 
 impl DraggedFiles {
@@ -193,6 +205,22 @@ impl DraggedFiles {
         })
     }
 
+    /// GPUI's AppKit backend writes each item as an NSURL. Never pass virtual
+    /// paths to it, or silently export just part of a mixed selection.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn external_payload(&self, cx: &App) -> Option<gpui::ExternalDragPayload> {
+        if self.recycled.is_some() || cx.has_global::<RightDrag>() {
+            return None;
+        }
+        let items = self.items(cx);
+        if items.is_empty() || items.iter().any(|(path, _)| !path.is_absolute()) {
+            return None;
+        }
+        Some(gpui::ExternalDragPayload::Files(gpui::FileDragPaths::new(
+            items,
+        )))
+    }
+
     /// The dragged paths.
     pub(crate) fn paths(&self, cx: &App) -> Vec<PathBuf> {
         if self.recycled.is_some() {
@@ -236,6 +264,14 @@ impl DraggedFiles {
                     .map(|item| (PathBuf::from(&item.now), item.is_dir))
                     .collect()
             });
+        }
+        if let Some(shelf) = &self.shelf {
+            return shelf
+                .paths
+                .iter()
+                .cloned()
+                .zip(shelf.is_dir.iter().copied())
+                .collect();
         }
         if let Some(start) = self.start.get() {
             return start.items.clone();
@@ -431,6 +467,21 @@ pub(crate) struct DragPreview {
 }
 
 impl DragPreview {
+    /// Register the preview and, on macOS, the native file drag on the same element.
+    pub(crate) fn attach<E: gpui::StatefulInteractiveElement>(
+        element: E,
+        files: DraggedFiles,
+    ) -> E {
+        let element = element.on_drag(files, |dragged, grab, _, cx| {
+            let preview = Self::start(dragged, grab, cx);
+            cx.new(|_| preview)
+        });
+        #[cfg(target_os = "macos")]
+        let element = element
+            .external_drag_payload(|dragged: &DraggedFiles, _, cx| dragged.external_payload(cx));
+        element
+    }
+
     /// Builds the drag card and records the dragged paths for a possible OLE drag-out.
     pub(crate) fn start(
         dragged: &DraggedFiles,
@@ -448,6 +499,11 @@ impl DragPreview {
             ..Self::new(dragged, cx)
         };
         let paths = dragged.paths(cx);
+        // GPUI promotes the drag after dispatching the move that left the window.
+        // The shell watcher would end it first and also prepare an unused image.
+        if cfg!(target_os = "macos") && paths.iter().all(|p| !off_disk(p)) {
+            return preview;
+        }
         // An Esc from before this drag doesn't count (`render_drag_out`).
         if let Some(source) = dragged.source.upgrade() {
             source.read(cx).services.shell.escape_pressed();
@@ -1169,8 +1225,7 @@ impl FileDrag {
         }
         let folders = |all: bool| if all { Folders::All } else { Folders::NotAll };
         let (source, paths, volume, folders) = if let Some(shelf) = &dragged.shelf {
-            // The shelf doesn't say which of its items are folders: they aren't added to the
-            // favorites from it.
+            // Shelf items aren't added to the favorites from a drag.
             let paths = Arc::clone(&shelf.paths);
             let volume = common_volume(&paths);
             (Source::Shelf, paths, volume, Folders::NotAll)

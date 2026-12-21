@@ -187,7 +187,7 @@ impl Sidebar {
     )]
     pub(super) fn render_shelf(&self, indent: bool, cx: &mut Context<Self>) -> Vec<AnyElement> {
         let held = ShelfStore::global(cx).read(cx).shelf().clone();
-        let present: Vec<PathBuf> = held.present();
+        let mut present = held.items().iter().filter(|item| !item.missing).peekable();
         let open = self.shelf_open;
         let Some(source) = self.props.view.as_ref().map(gpui::Entity::downgrade) else {
             return Vec::new();
@@ -322,21 +322,13 @@ impl Sidebar {
                 self.workspace.clone(),
             ));
         // The whole shelf drags out from its row.
-        if !present.is_empty() {
-            let dragged = DraggedFiles::from_shelf(
-                source.clone(),
-                ShelfDrag {
-                    kind: match held.items() {
-                        [one] => item_kind(one),
-                        _ => FileKind::Other,
-                    },
-                    paths: Arc::new(present),
-                },
-            );
-            header = header.on_drag(dragged, |dragged, grab, _, cx| {
-                let preview = DragPreview::start(dragged, grab, cx);
-                cx.new(|_| preview)
-            });
+        if present.peek().is_some() {
+            let kind = match held.items() {
+                [one] => item_kind(one),
+                _ => FileKind::Other,
+            };
+            let shelf = ShelfDrag::new(present.map(|item| (item.path.clone(), item.is_dir)), kind);
+            header = DragPreview::attach(header, DraggedFiles::from_shelf(source.clone(), shelf));
         }
         let mut out = vec![header.into_any_element()];
         if !open {
@@ -499,18 +491,8 @@ impl Sidebar {
         if missing {
             return row.into_any_element();
         }
-        let dragged = DraggedFiles::from_shelf(
-            source.clone(),
-            ShelfDrag {
-                paths: Arc::new(vec![path]),
-                kind: item_kind(item),
-            },
-        );
-        row.on_drag(dragged, |dragged, grab, _, cx| {
-            let preview = DragPreview::start(dragged, grab, cx);
-            cx.new(|_| preview)
-        })
-        .into_any_element()
+        let shelf = ShelfDrag::new([(path, item.is_dir)], item_kind(item));
+        DragPreview::attach(row, DraggedFiles::from_shelf(source.clone(), shelf)).into_any_element()
     }
 
     /// "Copy here", "Move here" and "Clear" under the items: small subtle buttons with icons in

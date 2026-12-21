@@ -418,15 +418,7 @@ impl Explorer {
         div()
             .id(ix)
             // Drag: the selected items (or just this one)
-            .when(drags, |d| {
-                d.on_drag(
-                    DraggedFiles::from_list(source, ix),
-                    |dragged, grab, _, cx| {
-                        let preview = DragPreview::start(dragged, grab, cx);
-                        cx.new(|_| preview)
-                    },
-                )
-            })
+            .when(drags, |d| DragPreview::attach(d, DraggedFiles::from_list(source, ix)))
             // Click without drag: in a multi-selection, select only this item (with Ctrl, take it
             // out).
             .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {

@@ -703,13 +703,7 @@ impl Explorer {
                 self.level_row(level, ("row", ix), current, &told)
                     .a11y_item(ix, current, false, || self.shown_name_of(entry).to_string())
                     // Its item drags like a list row's (#525).
-                    .on_drag(
-                        DraggedFiles::from_level(me.downgrade(), level, ix),
-                        |dragged, grab, _, cx| {
-                            let preview = DragPreview::start(dragged, grab, cx);
-                            cx.new(|_| preview)
-                        },
-                    )
+                    .map(|row| DragPreview::attach(row, DraggedFiles::from_level(me.downgrade(), level, ix)))
                     .when_some(decor.tip(), |d, tip| {
                         d.tooltip(crate::workspace::tooltip(tip))
                     })

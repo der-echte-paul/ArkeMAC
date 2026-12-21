@@ -1,4 +1,4 @@
-//! GPUI tests: dragging and dropping, inside Arke and out to Windows.
+//! GPUI tests: dragging and dropping inside Arke and into other apps.
 
 use super::*;
 
@@ -6,6 +6,55 @@ use crate::explorer::drop_policy::{Allowed, Choice, Offers, Role, Target, Transf
 
 /// A folder row of the list, as a place to let go on.
 const ROW: Target = Target::Folder(Role::ListRow);
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn macos_exports_the_selection_as_native_files(cx: &mut TestAppContext) {
+    use crate::explorer::{DragPreview, DraggedFiles, PendingDragOut, ShelfDrag};
+    use arke_core::filetype::FileKind;
+    use gpui::ExternalDragPayload::Files;
+
+    let fs = FakeFs::new();
+    fs.insert_dir(
+        "/source",
+        vec![dir("folder"), file("Grüße #1.txt", 1), file("z.txt", 1)],
+    );
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), "/source");
+    wait_until(cx, &view, "load", loaded("/source"));
+    cx.simulate_keystrokes("cmd-a");
+    let drag = DraggedFiles::from_list(view.downgrade(), 1);
+    cx.update(|_, cx| {
+        DragPreview::start(&drag, gpui::Point::default(), cx);
+        assert!(
+            !cx.has_global::<PendingDragOut>(),
+            "no competing shell drag"
+        );
+    });
+    cx.simulate_keystrokes("home");
+    cx.update(|_, cx| {
+        let expected = [
+            (PathBuf::from("/source/folder"), true),
+            (PathBuf::from("/source/Grüße #1.txt"), false),
+            (PathBuf::from("/source/z.txt"), false),
+        ];
+        let Files(files) = drag.external_payload(cx).unwrap();
+        assert_eq!(files.entries(), expected);
+        let single = DraggedFiles::from_list(view.downgrade(), 2);
+        let Files(files) = single.external_payload(cx).unwrap();
+        assert_eq!(files.entries(), &expected[2..]);
+
+        let shelf = |items| {
+            DraggedFiles::from_shelf(view.downgrade(), ShelfDrag::new(items, FileKind::Other))
+        };
+        let Files(files) = shelf(expected.to_vec()).external_payload(cx).unwrap();
+        assert_eq!(files.entries(), expected);
+        for path in ["archive:///source/a.zip!/a", "sftp://host/file"] {
+            let mixed = shelf(vec![expected[0].clone(), (PathBuf::from(path), false)]);
+            assert!(mixed.external_payload(cx).is_none());
+        }
+        assert!(shelf(vec![]).external_payload(cx).is_none());
+    });
+}
 
 #[gpui::test]
 fn suspended_drag_keeps_its_own_selection(cx: &mut TestAppContext) {
