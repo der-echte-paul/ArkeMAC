@@ -188,7 +188,7 @@ impl Batch<'_> {
         !self.progress.cancel.load(Ordering::Acquire)
     }
     fn done(&self) {
-        self.progress.work_done.fetch_add(1, Ordering::Relaxed);
+        self.progress.add_work_done(1);
         self.progress.done.fetch_add(1, Ordering::Relaxed);
     }
     fn rename(&mut self, source: &Path, name: &str) -> Result<(), ShellError> {
@@ -212,9 +212,7 @@ impl Batch<'_> {
             _ => 1,
         };
         self.session.count = total;
-        self.progress
-            .work_total
-            .store(total as u64, Ordering::Relaxed);
+        self.progress.set_work_total(total as u64, false);
         match &plan.op {
             FileOp::Copy { .. } | FileOp::Move { .. } => {
                 for item in &plan.items {

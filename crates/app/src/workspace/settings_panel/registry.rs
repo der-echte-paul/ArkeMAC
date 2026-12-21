@@ -1296,7 +1296,7 @@ pub(super) static ROWS: &[Row] = &[
         search_page::drives,
     )
     .when(|p| p.s.global_search || !cfg!(any(windows, target_os = "macos")))
-    .words(&["exclude", "drives"])
+    .words(&["exclude", "drives", "default", "temp", "cache", "winsxs"])
     .holds(Holds::UserData),
     Row::new(
         (P::Search, G::Network, 10),
