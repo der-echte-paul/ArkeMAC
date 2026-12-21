@@ -1703,10 +1703,6 @@ const NOT_DRAWN: &[(&str, &str)] = &[
         "an edge scroll running; never drawn",
     ),
     (
-        "explorer/dnd.rs ListDragStart",
-        "what a list drag carries; read by the drop",
-    ),
-    (
         "explorer/dnd.rs PendingDragOut",
         "what a drag hands to Windows; never drawn",
     ),

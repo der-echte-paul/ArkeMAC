@@ -8,6 +8,30 @@ use crate::explorer::drop_policy::{Allowed, Choice, Offers, Role, Target, Transf
 const ROW: Target = Target::Folder(Role::ListRow);
 
 #[gpui::test]
+fn suspended_drag_keeps_its_own_selection(cx: &mut TestAppContext) {
+    use crate::explorer::{DragPreview, DraggedFiles};
+    let fs = FakeFs::new();
+    fs.insert_dir("/source", vec![file("a.txt", 1), file("b.txt", 1)]);
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), "/source");
+    wait_until(cx, &view, "load", loaded("/source"));
+    cx.simulate_keystrokes("home shift-down");
+    let drag = DraggedFiles::from_list(view.downgrade(), 0);
+    cx.update(|_, cx| {
+        DragPreview::start(&drag, gpui::Point::default(), cx);
+    });
+    // While GPUI holds the drag outside the window the list can change.
+    cx.simulate_keystrokes("home");
+    cx.update(|_, cx| {
+        let next = DraggedFiles::from_list(view.downgrade(), 0);
+        assert_eq!(next.paths(cx), [PathBuf::from("/source/a.txt")]);
+        assert_eq!(
+            drag.paths(cx),
+            ["/source/a.txt", "/source/b.txt"].map(PathBuf::from)
+        );
+    });
+}
+
+#[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn dragging_files_out_of_the_window_hands_them_to_windows(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point, px};
@@ -1118,7 +1142,7 @@ fn a_drop_into_a_folder_the_path_bar_opened_takes_the_dragged_file(cx: &mut Test
     );
     cx.update(|_, cx| {
         assert!(
-            !cx.has_global::<crate::explorer::ListDragStart>(),
+            !cx.has_active_drag(),
             "the drag is over: what it carried is forgotten"
         );
     });

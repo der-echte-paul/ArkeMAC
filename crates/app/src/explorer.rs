@@ -107,7 +107,7 @@ pub(crate) use dnd::{
     stop_drag, told_highlight,
 };
 #[cfg(test)]
-pub(crate) use dnd::{ListDragStart, decide_for_test, drop_for_test, drop_hover_for_test};
+pub(crate) use dnd::{decide_for_test, drop_for_test, drop_hover_for_test};
 pub(crate) use facts::fixed_by_path;
 pub(crate) use icons::IconSize;
 // The icon sizes' Ctrl+wheel and pinch steps, which the Recycle Bin's views take too (#1042).

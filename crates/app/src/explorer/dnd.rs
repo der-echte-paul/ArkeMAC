@@ -32,6 +32,7 @@
 
 use crate::assets::Icon;
 use std::any::{Any, TypeId};
+use std::cell::OnceCell;
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -76,6 +77,9 @@ const DRAG_THUMBNAIL: u32 = 96;
 /// way (#596).
 #[derive(Clone)]
 pub(crate) struct DraggedFiles {
+    /// GPUI keeps the drag value while a native session is outside the window. Keep
+    /// the original selection with it even while there is no active in-app drag.
+    start: OnceCell<Rc<ListDragStart>>,
     pub(crate) source: WeakEntity<Explorer>,
     /// Index of the item the drag started on.
     pub(crate) ix: usize,
@@ -127,6 +131,7 @@ impl DraggedFiles {
     /// A drag from the list of `source`, starting on item `ix`.
     pub(crate) const fn from_list(source: WeakEntity<Explorer>, ix: usize) -> Self {
         Self {
+            start: OnceCell::new(),
             source,
             ix,
             shelf: None,
@@ -138,6 +143,7 @@ impl DraggedFiles {
     /// A drag from row `ix` of `level`'s column in the column view of `source` (#525).
     pub(crate) const fn from_level(source: WeakEntity<Explorer>, level: usize, ix: usize) -> Self {
         Self {
+            start: OnceCell::new(),
             source,
             ix,
             shelf: None,
@@ -149,6 +155,7 @@ impl DraggedFiles {
     /// The shelf's `items` dragged, with `source` (the active tab) running the drop.
     pub(crate) const fn from_shelf(source: WeakEntity<Explorer>, items: ShelfDrag) -> Self {
         Self {
+            start: OnceCell::new(),
             source,
             ix: 0,
             shelf: Some(items),
@@ -160,6 +167,7 @@ impl DraggedFiles {
     /// Items dragged out of the Recycle Bin page, which is in the tab `source`.
     pub(crate) const fn from_recycled(source: WeakEntity<Explorer>, drag: RecycledDrag) -> Self {
         Self {
+            start: OnceCell::new(),
             source,
             ix: drag.ix,
             shelf: None,
@@ -199,7 +207,7 @@ impl DraggedFiles {
         if let Some(shelf) = &self.shelf {
             return shelf.paths.as_ref().clone();
         }
-        if let Some(start) = self.start(cx) {
+        if let Some(start) = self.start.get() {
             return start.paths.as_ref().clone();
         }
         self.source
@@ -212,7 +220,7 @@ impl DraggedFiles {
         if self.shelf.is_some() || self.recycled.is_some() {
             return None;
         }
-        if let Some(start) = self.start(cx) {
+        if let Some(start) = self.start.get() {
             return start.folders.clone();
         }
         let list = self.source.upgrade()?;
@@ -229,24 +237,12 @@ impl DraggedFiles {
                     .collect()
             });
         }
-        if let Some(start) = self.start(cx) {
+        if let Some(start) = self.start.get() {
             return start.items.clone();
         }
         self.source
             .upgrade()
             .map_or_default(|e| e.read(cx).dragged(self.ix, self.level).items)
-    }
-
-    /// What this list drag carried when it started, if it is the drag in progress.
-    fn start<'a>(&self, cx: &'a App) -> Option<&'a ListDragStart> {
-        if self.shelf.is_some() || self.recycled.is_some() {
-            return None;
-        }
-        cx.try_global::<ListDragStart>().filter(|start| {
-            start.source == self.source.entity_id()
-                && start.ix == self.ix
-                && start.level == self.level
-        })
     }
 }
 
@@ -331,14 +327,7 @@ impl gpui::Global for PendingDragOut {}
 /// What the list drag in progress carries, read from the list as it started (#596). Hovering the
 /// path bar, Back or a sidebar folder opens another folder in that same list on the way, so
 /// reading it again at the drop would take whatever is at the item's place in the new folder.
-/// Ends with the drag ([`end_list_drag`]).
-pub(crate) struct ListDragStart {
-    /// The list the drag started in.
-    source: gpui::EntityId,
-    /// The item it started on.
-    ix: usize,
-    /// The column view's level it started in, if in one ([`DraggedFiles::level`]).
-    level: Option<usize>,
+struct ListDragStart {
     paths: Arc<Vec<PathBuf>>,
     /// The volume they are all on, if one ([`common_volume`]).
     volume: Option<String>,
@@ -348,46 +337,38 @@ pub(crate) struct ListDragStart {
     items: Vec<(PathBuf, bool)>,
 }
 
-impl gpui::Global for ListDragStart {}
-
 impl ListDragStart {
     /// Reads what a drag from `dragged`'s list carries, as it starts.
-    fn record(dragged: &DraggedFiles, cx: &mut App) {
+    fn record(dragged: &DraggedFiles, cx: &App) {
         let Some(list) = dragged.source.upgrade() else {
             return;
         };
-        let Dragged {
-            paths,
-            folders,
-            items,
-        } = list.read(cx).dragged(dragged.ix, dragged.level);
-        let start = Self {
-            source: dragged.source.entity_id(),
-            ix: dragged.ix,
-            level: dragged.level,
-            volume: common_volume(&paths),
-            paths: Arc::new(paths),
-            folders,
-            items,
-        };
-        cx.set_global(start);
+        dragged.start.get_or_init(|| {
+            let Dragged {
+                paths,
+                folders,
+                items,
+            } = list.read(cx).dragged(dragged.ix, dragged.level);
+            Rc::new(Self {
+                volume: common_volume(&paths),
+                paths: Arc::new(paths),
+                folders,
+                items,
+            })
+        });
     }
 }
 
 /// The drag is over (dropped or not): what it carried is forgotten.
 pub(crate) fn end_list_drag(cx: &mut App) {
-    if cx.has_global::<ListDragStart>() {
-        cx.remove_global::<ListDragStart>();
-    }
     if cx.has_global::<RecycledDragStart>() {
         cx.remove_global::<RecycledDragStart>();
     }
 }
 
-/// Whether a list drag that is over still has what it carried recorded.
+/// Whether a Recycle Bin drag that is over still has what it carried recorded.
 pub(crate) fn list_drag_ended(cx: &App) -> bool {
-    !cx.has_active_drag()
-        && (cx.has_global::<ListDragStart>() || cx.has_global::<RecycledDragStart>())
+    !cx.has_active_drag() && cx.has_global::<RecycledDragStart>()
 }
 
 /// The drag has left the window and Windows OLE drag is running, so the in-app drag card is hidden.
@@ -461,8 +442,6 @@ impl DragPreview {
         }
         if dragged.shelf.is_none() {
             ListDragStart::record(dragged, cx);
-        } else {
-            end_list_drag(cx);
         }
         let preview = Self {
             grab,
@@ -687,18 +666,17 @@ impl DragPreview {
                 },
             ),
             (None, Some(shelf)) => (shelf.paths.as_ref().clone(), shelf.kind),
-            (None, None) => dragged.source.upgrade().map_or_else(
-                || (Vec::new(), FileKind::Other),
-                |e| {
+            (None, None) => {
+                let kind = dragged.source.upgrade().map_or(FileKind::Other, |e| {
                     let e = e.read(cx);
                     if let Some(level) = dragged.level {
-                        let kind = e.level_kind(level, dragged.ix);
-                        (e.dragged(dragged.ix, dragged.level).paths, kind)
+                        e.level_kind(level, dragged.ix)
                     } else {
-                        (e.drag_paths(dragged.ix), e.drag_kind(dragged.ix))
+                        e.drag_kind(dragged.ix)
                     }
-                },
-            ),
+                });
+                (dragged.paths(cx), kind)
+            }
         };
         let label = match paths.as_slice() {
             [one] => one
@@ -1196,7 +1174,7 @@ impl FileDrag {
             let paths = Arc::clone(&shelf.paths);
             let volume = common_volume(&paths);
             (Source::Shelf, paths, volume, Folders::NotAll)
-        } else if let Some(start) = dragged.start(cx) {
+        } else if let Some(start) = dragged.start.get() {
             let all = start.folders.is_some();
             let paths = Arc::clone(&start.paths);
             (Source::Files, paths, start.volume.clone(), folders(all))
