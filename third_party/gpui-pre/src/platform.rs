@@ -1969,9 +1969,12 @@ pub trait PlatformAtlas {
     ) -> Result<Option<AtlasTile>>;
     fn remove(&self, key: &AtlasKey);
 
-    // zed#67659: `remove_where` and `texture_bytes`.
+    // gpui-pre-apple 0.3.14 still implements the original Metal atlas API.
+    // Keep the zed#67659 extensions on the platforms with patched backends.
+    #[cfg(not(target_os = "macos"))]
     fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool);
 
+    #[cfg(not(target_os = "macos"))]
     fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
 
     #[cfg(any(test, feature = "test-support", feature = "bench-support"))]
@@ -1986,13 +1989,14 @@ pub trait AtlasBackend {
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
-        is_image: bool,
+        #[cfg(not(target_os = "macos"))] is_image: bool,
         size: Size<DevicePixels>,
         bytes: &[u8],
     ) -> Result<AtlasTile>;
 
     fn remove(&mut self, tile: AtlasTile);
 
+    #[cfg(not(target_os = "macos"))]
     fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize;
 }
 
@@ -2039,10 +2043,13 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
                 let Some((size, bytes)) = build()? else {
                     return Ok(None);
                 };
-                let is_image = matches!(entry.key(), AtlasKey::Image(_));
-                let tile =
-                    self.backend
-                        .insert(entry.key().texture_kind(), is_image, size, &bytes)?;
+                let tile = self.backend.insert(
+                    entry.key().texture_kind(),
+                    #[cfg(not(target_os = "macos"))]
+                    matches!(entry.key(), AtlasKey::Image(_)),
+                    size,
+                    &bytes,
+                )?;
                 entry.insert(tile);
                 Ok(Some(tile))
             }
@@ -2067,6 +2074,7 @@ impl<Backend: AtlasBackend> AtlasState<Backend> {
         });
     }
 
+    #[cfg(not(target_os = "macos"))]
     pub fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
         self.backend.texture_bytes(texture_id)
     }
@@ -2089,7 +2097,7 @@ impl AtlasBackend for HeadlessAtlasBackend {
     fn insert(
         &mut self,
         kind: AtlasTextureKind,
-        _is_image: bool,
+        #[cfg(not(target_os = "macos"))] _is_image: bool,
         size: Size<DevicePixels>,
         _bytes: &[u8],
     ) -> Result<AtlasTile> {
@@ -2123,6 +2131,7 @@ impl AtlasBackend for HeadlessAtlasBackend {
         self.texture_bytes.remove(&tile.texture_id);
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
         self.texture_bytes.get(&texture_id).copied().unwrap_or(0)
     }
@@ -2141,10 +2150,12 @@ impl PlatformAtlas for HeadlessAtlas {
         self.0.lock().remove(key);
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn remove_where(&self, predicate: &mut dyn FnMut(&AtlasKey) -> bool) {
         self.0.lock().remove_where(predicate);
     }
 
+    #[cfg(not(target_os = "macos"))]
     fn texture_bytes(&self, texture_id: AtlasTextureId) -> usize {
         self.0.lock().texture_bytes(texture_id)
     }
@@ -3920,7 +3931,7 @@ mod atlas_tests {
         fn insert(
             &mut self,
             kind: AtlasTextureKind,
-            _is_image: bool,
+            #[cfg(not(target_os = "macos"))] _is_image: bool,
             size: Size<DevicePixels>,
             _bytes: &[u8],
         ) -> Result<AtlasTile> {
@@ -3943,6 +3954,7 @@ mod atlas_tests {
             self.removed_tiles.push(tile);
         }
 
+        #[cfg(not(target_os = "macos"))]
         fn texture_bytes(&self, _texture_id: AtlasTextureId) -> usize {
             0
         }

@@ -1005,6 +1005,8 @@ Zed's GPUI (Apache-2.0), unchanged except for:
   upstream; the atlases that use it are under gpui-pre-windows and gpui-pre-wgpu. The rest of
   that PR (per-window image eviction with fixed byte budgets, `App::drop_image` queued for windows
   being updated, the image viewer) is not taken. Drop this once upstream has it.
+  On macOS, keep the original atlas interface for the crates.io Metal backend until
+  gpui-pre-apple includes the same changes.
 - The accessibility tree's debug copy only when asked for (`src/window/a11y/debug.rs`
   `A11yDebug::enabled`, `set_enabled`, `capture`, `capture_node_info`; `src/window/a11y.rs`
   `A11y::set_debug_tree`; `src/window.rs` `Window::set_a11y_debug_tree`; test
