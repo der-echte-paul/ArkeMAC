@@ -31,6 +31,79 @@ notarization. The image contains the architecture built on this Mac.
 This writes a development build to `dist/Arke.app`. Set `ARKE_BUILD_PROFILE` to
 `dev`, `release-fast` or `release` to choose a profile for either script.
 
+## Automatic updates with Sparkle
+
+The regular scripts above stay usable offline and create builds without Sparkle.
+Use `update.sh` for macOS 12+ builds that update themselves. Install the first
+such DMG once, then launch Arke from Applications. Sparkle checks about hourly,
+downloads signed updates and normally installs them on quit. Use **Arke → Check
+for Updates…** to check immediately or **Settings → About → Updates** to change
+automatic updates. macOS can still ask for authorization.
+
+Each installation follows the channel and architecture built into its HTTPS URL.
+For example, the nightly arm64 app requests
+`https://updates.example.com/arke/nightly/arm64/appcast.xml`. The signed XML
+identifies the newer build and links to its signed DMG. Neither request uses
+GitLab credentials. Use an HTTPS server reachable from the Macs, including
+over a VPN if appropriate. Allow the feed to revalidate and serve both files
+unchanged. Keep previous images available for in-flight downloads.
+
+### One-time setup
+
+Fetch the checksum-pinned [Sparkle SDK](https://sparkle-project.org/documentation/)
+and create a dedicated signing key on a trusted Mac. Back up the key securely.
+Use the same key for subsequent releases.
+
+```sh
+sdk=$(./packaging/macos/sparkle.sh)
+"$sdk/bin/generate_keys" --account arke
+export ARKE_SPARKLE_PUBLIC_KEY=$("$sdk/bin/generate_keys" --account arke -p)
+export ARKE_SPARKLE_KEY_FILE="$HOME/.arke-sparkle.key"
+(umask 077 && "$sdk/bin/generate_keys" --account arke -x "$ARKE_SPARKLE_KEY_FILE")
+```
+
+Set these **protected** CI/CD variables in GitLab. Use a trusted, protected
+macOS shell runner for signing. Keep the private key outside the checkout,
+logs and job artifacts.
+
+| Variable | Value |
+| --- | --- |
+| `ARKE_UPDATE_BASE_URL` | HTTPS root, e.g. `https://updates.example.com/arke` |
+| `ARKE_SPARKLE_PUBLIC_KEY` | Base64 public key from `generate_keys -p` |
+| `ARKE_SPARKLE_KEY_FILE` | GitLab **File** variable containing the exported private key, or an absolute path on the trusted runner |
+| `ARKE_UPDATE_ROOT` | Optional existing absolute path to the matching web directory mounted writable on the runner |
+
+With the base URL set, protected default-branch builds publish **nightly**
+and protected tags such as `v0.15.1` publish **stable**. GitLab's project
+pipeline number becomes `CFBundleVersion`, so two builds of the same displayed
+version are distinguishable. Other builds use the ordinary DMG script.
+
+Without a web root, CI only generates artifacts. Deploy the contents of
+`dist/updates/` under the HTTPS root, preserving paths and uploading DMGs
+before XML. GitLab job artifacts expire and are unsuitable as the feed URL.
+With a web root, the script verifies signatures, rejects older or repeated
+build numbers and switches the feed after copying the image. Only one
+publisher should write a channel at a time. CI uses a resource group for this.
+
+Sparkle signatures protect the feed and download. The app itself still uses
+ad-hoc signing for local use. For external distribution, arrange Developer ID
+signing and notarization before generating the feed.
+
+### Local check
+
+Run `./packaging/macos/test-updates.sh` to test publishing, signature failures
+and rollback protection with a temporary key. For a real DMG, use the exported
+variables above and a separate test URL, leaving `ARKE_UPDATE_ROOT` unset.
+
+```sh
+ARKE_UPDATE_BASE_URL=https://updates.example.com/test \
+ARKE_UPDATE_CHANNEL=nightly ARKE_BUILD_NUMBER=101 ./packaging/macos/update.sh
+```
+
+Install that build on a test Mac, repeat with build 102 and serve the resulting
+files. Check for updates, quit and verify `CFBundleVersion` in the installed
+app's `Contents/Info.plist`. Never reuse a test key or URL in production.
+
 ## Folder access
 
 The first interactive launch offers an optional folder access assistant.
