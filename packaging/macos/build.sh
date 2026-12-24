@@ -42,7 +42,24 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+if [[ -n ${ARKE_SPARKLE_DIR:-} ]]; then
+    plist="$app/Contents/Info.plist"
+    mkdir -p "$app/Contents/Frameworks"
+    ditto "$ARKE_SPARKLE_DIR/Sparkle.framework" "$app/Contents/Frameworks/Sparkle.framework"
+    cp "$ARKE_SPARKLE_DIR/LICENSE" "$app/Contents/Resources/Sparkle-LICENSE"
+    plutil -replace CFBundleVersion -string "${ARKE_BUILD_NUMBER:?}" "$plist"
+    plutil -insert LSMinimumSystemVersion -string 12.0 "$plist"
+    plutil -insert SUFeedURL -string "${ARKE_FEED_URL:?}" "$plist"
+    plutil -insert SUPublicEDKey -string "${ARKE_SPARKLE_PUBLIC_KEY:?}" "$plist"
+    plutil -insert SURequireSignedFeed -bool YES "$plist"
+    plutil -insert SURequireFeedBundleIdentifier -bool YES "$plist"
+    plutil -insert SUVerifyUpdateBeforeExtraction -bool YES "$plist"
+    plutil -insert SUAllowsPackageUpdates -bool NO "$plist"
+    plutil -insert SUEnableAutomaticChecks -bool YES "$plist"
+    plutil -insert SUAutomaticallyUpdate -bool YES "$plist"
+    plutil -insert SUScheduledCheckInterval -integer 3600 "$plist"
+fi
 plutil -lint "$app/Contents/Info.plist"
 codesign --force --sign - "$app"
-codesign --verify --strict "$app"
+codesign --verify --deep --strict "$app"
 echo "Built $app"
