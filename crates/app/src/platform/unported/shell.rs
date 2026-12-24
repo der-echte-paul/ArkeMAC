@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Shared fallback shell. macOS supplies places, file operations and clipboard integration.
 
 use std::path::{Path, PathBuf};
@@ -62,7 +66,12 @@ impl Shell for SystemShell {
     }
 
     #[cfg(target_os = "macos")]
-    fn open_with_type_app(&self, path: &Path, id: &str) -> Result<bool, ShellError> {
+    fn open_with_type_app(
+        &self,
+        path: &Path,
+        id: &str,
+        _sort: Option<arke_core::SortSpec>,
+    ) -> Result<bool, ShellError> {
         if !path.is_absolute() || arke_core::archive_path::in_archive(path) {
             return Err(ShellError::Unsupported);
         }

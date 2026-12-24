@@ -1,3 +1,7 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! The system libarchive, linked on macOS and loaded at runtime on Windows.
 //!
 //! Windows 11 23H2 added it for Explorer's RAR / 7z / tar.xz support, and it exports the normal

@@ -1,7 +1,11 @@
+// Copyright (C) 2026 Koimsurai
+// SPDX-License-Identifier: AGPL-3.0-only
+// Additional terms under section 7 of the license: see NOTICE.
+
 //! Going into archives (#515). An archive that is opened, by whichever way a file opens, becomes a
 //! folder in Arke when the system has its own file manager for the type or nothing at all
 //! (`Shell::opens_as_folder`), or Arke itself; a program the user chose for the type gets the file
-//! instead. "Open as a folder" in the menus goes in either way, and so does a path that leads
+//! instead, unless Settings has them all go in (#2069). "Open as a folder" in the menus goes in either way, and so does a path that leads
 //! through the archive. On macOS, supported archives always open inside Arke.
 //!
 //! What the default program is comes from the system, so it is asked on the thread the file would
@@ -95,7 +99,9 @@ pub(crate) fn opens_here(shell: &dyn Shell, path: &Path) -> bool {
     {
         return true;
     }
-    shell.opens_as_folder(path) || shell.opens_with_arke(path)
+    crate::prefs::archives_as_folders()
+        || shell.opens_as_folder(path)
+        || shell.opens_with_arke(path)
 }
 
 impl Explorer {
