@@ -312,17 +312,26 @@ fn common_dir(git: &Path) -> PathBuf {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(arke_sparkle)");
     #[cfg(target_os = "macos")]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         let source = "src/platform/macos/native.m";
         println!("cargo:rerun-if-changed={source}");
         let access = "src/platform/macos/access.m";
         println!("cargo:rerun-if-changed={access}");
-        cc::Build::new()
-            .file(source)
-            .file(access)
-            .flag("-fobjc-arc")
-            .compile("arke_macos");
+        let mut native = cc::Build::new();
+        native.file(source).file(access).flag("-fobjc-arc");
+        println!("cargo:rerun-if-env-changed=ARKE_SPARKLE_DIR");
+        if let Ok(dir) = std::env::var("ARKE_SPARKLE_DIR") {
+            let sparkle = "src/platform/macos/sparkle.m";
+            println!("cargo:rerun-if-changed={sparkle}");
+            native.file(sparkle).flag(format!("-F{dir}"));
+            println!("cargo:rustc-cfg=arke_sparkle");
+            println!("cargo:rustc-link-search=framework={dir}");
+            println!("cargo:rustc-link-lib=framework=Sparkle");
+            println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
+        }
+        native.compile("arke_macos");
         for framework in ["AppKit", "Quartz", "UniformTypeIdentifiers"] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }

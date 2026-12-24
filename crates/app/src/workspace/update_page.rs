@@ -56,6 +56,40 @@ pub(super) fn update_card(
     ui: &Ui,
     cx: &mut Context<SettingsPanel>,
 ) -> AnyElement {
+    #[cfg(arke_sparkle)]
+    if crate::platform::sparkle::started() {
+        use crate::platform::sparkle;
+        let auto = crate::components::Switch::new("update-auto", sparkle::automatic())
+            .key_stop()
+            .on_toggle(|enabled, window, _| {
+                sparkle::set_automatic(enabled);
+                window.refresh();
+            })
+            .into_any_element();
+        let body = div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_16())
+            .child(button(
+                "update-check",
+                t!("update.check"),
+                true,
+                |_, _, _| {
+                    sparkle::check();
+                },
+            ))
+            .child(row(t!("update.auto"), None, auto));
+        return expander_spoken(
+            "update",
+            Icon::Update,
+            t!("update.title"),
+            (t!("update.auto_desc"), None),
+            div().into_any_element(),
+            open,
+            body.into_any_element(),
+            cx,
+        );
+    }
     let state = UpdateState::get(cx);
     let admin = needs_admin(&state, cx);
     let spoken = summary(&state, admin);

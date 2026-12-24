@@ -1638,7 +1638,7 @@ pub(super) static ROWS: &[Row] = &[
         about::update_route,
     )
     // A package manager owns the update (and its route) when the exe lives in its folder.
-    .when(|_| crate::update::package_manager().is_none()),
+    .when(|_| !cfg!(arke_sparkle) && crate::update::package_manager().is_none()),
     Row::new(
         (P::About, G::AboutAdvanced, 20),
         "settings-file",

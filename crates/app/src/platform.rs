@@ -46,6 +46,8 @@ pub(crate) use arke_platform::{
 mod linux;
 #[cfg(target_os = "macos")]
 mod macos;
+#[cfg(arke_sparkle)]
+pub(crate) use macos::sparkle;
 #[cfg(target_os = "macos")]
 pub(crate) use macos::{
     defer_probe,
