@@ -1647,6 +1647,7 @@ fn macos_rename_and_trash_shortcuts(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/a");
     wait_until(cx, &view, "load", loaded("/a"));
+    super::favorites::change(cx, |s| s.enter_to_open = false);
     cx.simulate_keystrokes("down enter");
     assert!(view.update(cx, |v, _| v.renaming.is_some()));
     cx.simulate_keystrokes("cmd-backspace");
@@ -1670,6 +1671,7 @@ fn macos_commit_rename(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     let (view, cx) = setup(cx, fs, Arc::clone(&shell), "/a");
     wait_until(cx, &view, "load", loaded("/a"));
+    super::favorites::change(cx, |s| s.enter_to_open = false);
     cx.simulate_keystrokes("down enter");
     cx.simulate_input("Bericht");
     cx.simulate_keystrokes("enter");
