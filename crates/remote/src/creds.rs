@@ -2,20 +2,43 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Saved passwords: Windows Credential Manager, generic credential
-//! `Arke:<scheme>://<user>@<host>:<port>`, written only when the user ticks "Remember". Never in
-//! settings or any file of Arke's.
+//! Credentials are persisted only after a successful sign-in with “Remember” checked.
+//! No passwords or passphrases are written to Arke's settings or files.
+
+#[cfg(target_os = "macos")]
+mod keychain;
+#[cfg(target_os = "macos")]
+pub use keychain::Keychain;
 
 use arke_core::remote::RemoteUrl;
 #[cfg(windows)]
 use arke_core::wide;
 
+/// How a secret will be used.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SecretKind {
+    /// Sent to the server for authentication.
+    Password,
+    /// Unlocks a local SSH private key.
+    Passphrase,
+}
+
+impl SecretKind {
+    pub(crate) fn for_key_file(has_key: bool) -> Self {
+        if has_key {
+            Self::Passphrase
+        } else {
+            Self::Password
+        }
+    }
+}
+
 /// Where remembered secrets live.
 pub trait SecretStore: Send + Sync + 'static {
     /// The secret saved for this location (scheme, user, host and port).
-    fn load(&self, url: &RemoteUrl) -> Option<String>;
-    /// Saves (replaces) the secret; failures are only logged.
-    fn save(&self, url: &RemoteUrl, secret: &str);
+    fn load(&self, url: &RemoteUrl, kind: SecretKind) -> Option<String>;
+    /// Saves (replaces) the secret; returns whether it was saved.
+    fn save(&self, url: &RemoteUrl, kind: SecretKind, secret: &str) -> bool;
     /// Removes a saved secret.
     fn forget(&self, url: &RemoteUrl);
     /// Moves passwords saved by host alone (before 0.12.3) to the names of the saved
@@ -28,10 +51,12 @@ pub trait SecretStore: Send + Sync + 'static {
 pub struct NoSecrets;
 
 impl SecretStore for NoSecrets {
-    fn load(&self, _: &RemoteUrl) -> Option<String> {
+    fn load(&self, _: &RemoteUrl, _: SecretKind) -> Option<String> {
         None
     }
-    fn save(&self, _: &RemoteUrl, _: &str) {}
+    fn save(&self, _: &RemoteUrl, _: SecretKind, _: &str) -> bool {
+        false
+    }
     fn forget(&self, _: &RemoteUrl) {}
 }
 
@@ -241,7 +266,7 @@ impl CredentialManager {
 
 #[cfg(windows)]
 impl SecretStore for CredentialManager {
-    fn load(&self, url: &RemoteUrl) -> Option<String> {
+    fn load(&self, url: &RemoteUrl, _: SecretKind) -> Option<String> {
         let (user, secret) = Self::read(&target_name(url))?;
         // Another account: not ours to use.
         (url.user.as_deref() == Some(user.as_str())).then_some(secret)
@@ -258,7 +283,7 @@ impl SecretStore for CredentialManager {
                 continue;
             }
             if Self::read(&target_name(place)).is_none() {
-                self.save(place, &secret);
+                self.save(place, SecretKind::Password, &secret);
             }
             if Self::read(&target_name(place)).is_some() && Self::delete(&old) {
                 log::info!(
@@ -269,12 +294,12 @@ impl SecretStore for CredentialManager {
         }
     }
 
-    fn save(&self, url: &RemoteUrl, secret: &str) {
+    fn save(&self, url: &RemoteUrl, _: SecretKind, secret: &str) -> bool {
         use windows::Win32::Security::Credentials::{
             CRED_PERSIST_LOCAL_MACHINE, CRED_TYPE_GENERIC, CREDENTIALW, CredWriteW,
         };
         use windows::core::PWSTR;
-        let Some(user) = &url.user else { return };
+        let Some(user) = &url.user else { return false };
         let mut target = wide(target_name(url));
         let mut name = wide(user);
         let mut blob: Vec<u8> = secret.encode_utf16().flat_map(u16::to_le_bytes).collect();
@@ -288,17 +313,19 @@ impl SecretStore for CredentialManager {
             ..Default::default()
         };
         // SAFETY: the buffers credential points to are valid for the call.
-        if let Err(err) = unsafe { CredWriteW(&raw const credential, 0) } {
+        let result = unsafe { CredWriteW(&raw const credential, 0) };
+        if let Err(err) = &result {
             log::warn!(
                 "Credential Manager did not save credentials for {}: {err}",
                 url.host
             );
         }
         blob.fill(0);
+        result.is_ok()
     }
 
     fn forget(&self, url: &RemoteUrl) {
-        if self.load(url).is_none() {
+        if self.load(url, SecretKind::Password).is_none() {
             return;
         }
         // Logged, not returned: forgetting is a best effort, as saving is.

@@ -1303,3 +1303,58 @@ fn a_real_phone_takes_every_change() {
     let wrong = wrong.into_inner();
     assert!(wrong.is_empty(), "{wrong:#?}");
 }
+
+#[test]
+fn remember_only_after_success_and_keep_working_if_storage_fails() {
+    use crate::creds::{SecretKind, SecretStore};
+    use std::sync::atomic::AtomicUsize;
+
+    #[derive(Default)]
+    struct Refused(AtomicUsize);
+    impl SecretStore for Refused {
+        fn load(&self, _: &RemoteUrl, _: SecretKind) -> Option<String> {
+            None
+        }
+        fn save(&self, _: &RemoteUrl, kind: SecretKind, secret: &str) -> bool {
+            assert!(kind == SecretKind::Password);
+            assert_eq!(secret, PASSWORD);
+            self.0.fetch_add(1, Ordering::Relaxed);
+            false
+        }
+        fn forget(&self, _: &RemoteUrl) {}
+    }
+    let store = Arc::new(Refused::default());
+    let (root, _root) = temp_dir("save");
+    let (cache_dir, _cache) = temp_dir("save-cache");
+    let port = serve(root, 9);
+    let url = RemoteUrl::parse_input(&format!("sftp://{USER}@127.0.0.1:{port}/")).unwrap();
+    let hub = Remotes::new(RemotesConfig {
+        known_hosts: None,
+        cache_dir,
+        secrets: store.clone(),
+        transport: Arc::new(NoHttp),
+        portable: Arc::new(crate::mtp::NoDevices),
+    });
+    let Err(RemoteError::HostKeyUnknown(key)) = hub.list(&url) else {
+        panic!("expected an unknown host key");
+    };
+    hub.trust(&key).unwrap();
+    assert!(matches!(
+        hub.sign_in(&url, Some("wrong".into()), true),
+        Err(RemoteError::LoginFailed)
+    ));
+    assert!(
+        !hub.sign_in(&url, Some(PASSWORD.into()), false)
+            .unwrap()
+            .save_failed
+    );
+    assert_eq!(store.0.load(Ordering::Relaxed), 0);
+    assert!(
+        hub.sign_in(&url, Some(PASSWORD.into()), true)
+            .unwrap()
+            .save_failed
+    );
+    assert_eq!(store.0.load(Ordering::Relaxed), 1);
+    hub.disconnect(&url);
+    assert!(hub.list(&url).is_ok());
+}

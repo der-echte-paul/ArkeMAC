@@ -20,7 +20,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use arke_core::remote::RemoteUrl;
-use arke_remote::creds::SecretStore;
+use arke_remote::creds::{SecretKind, SecretStore};
 use zbus::MatchRule;
 use zbus::blocking::{Connection, MessageIterator};
 use zbus::message::Type as MessageType;
@@ -54,7 +54,7 @@ type Secret = (OwnedObjectPath, Vec<u8>, Vec<u8>, String);
 pub struct SecretService;
 
 impl SecretStore for SecretService {
-    fn load(&self, url: &RemoteUrl) -> Option<String> {
+    fn load(&self, url: &RemoteUrl, _: SecretKind) -> Option<String> {
         let user = url.user.as_deref()?;
         match load(&url.host, user) {
             Ok(secret) => secret,
@@ -65,13 +65,15 @@ impl SecretStore for SecretService {
         }
     }
 
-    fn save(&self, url: &RemoteUrl, secret: &str) {
+    fn save(&self, url: &RemoteUrl, _: SecretKind, secret: &str) -> bool {
         let Some(user) = url.user.as_deref() else {
-            return;
+            return false;
         };
         if let Err(err) = save(&url.host, user, secret) {
             log::warn!("keyring did not save the password for {}: {err}", url.host);
+            return false;
         }
+        true
     }
 
     fn forget(&self, url: &RemoteUrl) {
@@ -322,15 +324,21 @@ mod tests {
         };
         let me = url("me");
         store.forget(&me);
-        assert_eq!(store.load(&me), None);
-        store.save(&me, "first pässword");
-        assert_eq!(store.load(&me).as_deref(), Some("first pässword"));
+        assert_eq!(store.load(&me, SecretKind::Password), None);
+        store.save(&me, SecretKind::Password, "first pässword");
+        assert_eq!(
+            store.load(&me, SecretKind::Password).as_deref(),
+            Some("first pässword")
+        );
         // Saved again: replaced, not added.
-        store.save(&me, "second");
-        assert_eq!(store.load(&me).as_deref(), Some("second"));
+        store.save(&me, SecretKind::Password, "second");
+        assert_eq!(
+            store.load(&me, SecretKind::Password).as_deref(),
+            Some("second")
+        );
         // Another user on the same server has none.
-        assert_eq!(store.load(&url("you")), None);
+        assert_eq!(store.load(&url("you"), SecretKind::Password), None);
         store.forget(&me);
-        assert_eq!(store.load(&me), None);
+        assert_eq!(store.load(&me, SecretKind::Password), None);
     }
 }

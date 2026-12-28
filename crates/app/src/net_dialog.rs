@@ -13,9 +13,8 @@
 //! - **Remote sign-in**: an SFTP, WebDAV or FTP location that needs a password, a key passphrase
 //!   or a host key confirmation, or the user's word that an unencrypted connection is all right.
 //!
-//! The password lives only in this dialog's input and the one call that submits it: never logged,
-//! never in settings, not copyable. With "Remember" checked it goes to Windows Credential Manager
-//! (same as the Windows prompt); Arke stores nothing. Connecting runs in the background and errors
+//! Passwords stay out of logs and settings. With "Remember" checked, a successful remote
+//! sign-in also saves the secret in the system credential store. Connecting runs in the background and errors
 //! are shown in the dialog for another try. SMB connections last for this sign-in only (no
 //! "reconnect at sign-in"); the dialog can hand off to the Windows dialog for that.
 //!
@@ -86,7 +85,11 @@ pub(crate) enum NetDialogEvent {
         new_tab: Option<bool>,
     },
     /// Connected to an SFTP, WebDAV or FTP server; `save` adds it to the sidebar.
-    RemoteConnected { place: RemotePlace, save: bool },
+    RemoteConnected {
+        place: RemotePlace,
+        save: bool,
+        save_failed: bool,
+    },
     /// Canceled or closed
     Closed,
     /// Use the Windows "Map network drive" dialog instead
@@ -698,7 +701,7 @@ impl NetDialog {
             let _ = this.update(cx, |this, cx| {
                 this.busy = false;
                 match result {
-                    Ok(entry) => {
+                    Ok(arke_remote::hub::SignIn { entry, save_failed }) => {
                         this.clear_password(cx);
                         // Remember the consent only once it led to a working sign-in.
                         if this.remotes.insecure_allowed(&url) {
@@ -728,6 +731,7 @@ impl NetDialog {
                                 other: serde_json::Map::new(),
                             },
                             save,
+                            save_failed,
                         });
                     }
                     Err(RemoteError::HostKeyUnknown(key)) => {
@@ -1600,7 +1604,11 @@ impl Render for NetDialog {
             .when(!native, |d| d.child(
                 Checkbox::new(
                     "net-remember",
-                    t!("net.remember").into_owned(),
+                    if cfg!(target_os = "macos") && remote {
+                        t!("net.remember_mac")
+                    } else {
+                        t!("net.remember")
+                    }.into_owned(),
                     self.remember,
                 )
                 .key_stop()

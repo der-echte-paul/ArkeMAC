@@ -17,7 +17,7 @@ use arke_core::{Entry, EntryKind};
 use parking_lot::Mutex;
 use sha2::Digest as _;
 
-use crate::creds::SecretStore;
+use crate::creds::{SecretKind, SecretStore};
 use crate::dav::{DavClient, Transport};
 use crate::error::{HostKey, RemoteError, RemoteResult};
 use crate::ftp;
@@ -70,6 +70,15 @@ pub struct RemotesConfig {
 
 type Slot = Arc<tokio::sync::Mutex<Option<Arc<SftpConn>>>>;
 
+/// A successful connection remains usable even if the system could not save the secret.
+#[derive(Debug)]
+pub struct SignIn {
+    /// The file or folder opened to verify the credentials.
+    pub entry: Entry,
+    /// The user requested storage, but the credential store refused the write.
+    pub save_failed: bool,
+}
+
 /// All remote servers (see the module docs).
 pub struct Remotes {
     /// Runs SSH; `None` only if the OS refused the worker threads (SFTP then reports an error).
@@ -81,8 +90,8 @@ pub struct Remotes {
     /// What the devices said they let be done, as last asked (`hub/phone.rs`).
     phones: Arc<AccessBook>,
     cache_dir: PathBuf,
-    /// Passwords typed this session, by origin.
-    session: Mutex<HashMap<String, String>>,
+    /// Keep local key passphrases separate from passwords sent to servers.
+    session: Mutex<HashMap<(String, SecretKind), String>>,
     /// SFTP key files, by origin.
     key_files: Mutex<HashMap<String, PathBuf>>,
     /// Origins the user allowed to sign in unencrypted (Basic auth over plain http, or FTP).
@@ -232,10 +241,12 @@ impl Remotes {
 
     fn auth(&self, url: &RemoteUrl) -> SshAuth {
         let origin = url.origin();
-        let typed = self.session.lock().get(&origin).cloned();
+        let key_file = self.key_files.lock().get(&origin).cloned();
+        let kind = SecretKind::for_key_file(key_file.is_some());
+        let typed = self.session.lock().get(&(origin, kind)).cloned();
         SshAuth {
-            secret: typed.or_else(|| self.secrets.load(url)),
-            key_file: self.key_files.lock().get(&origin).cloned(),
+            secret: typed.or_else(|| self.secrets.load(url, kind)),
+            key_file,
             allow_sha1: self.insecure_allowed(url),
         }
     }
@@ -246,36 +257,34 @@ impl Remotes {
     }
 
     /// Signs in with `secret` (password, or the key file's passphrase), checking it by opening
-    /// `url`. On success the secret is kept for this session, and saved in Credential Manager
+    /// `url`. On success the secret is kept for this session, and saved in the system store
     /// when `remember` is set. On failure nothing changes.
     pub fn sign_in(
         &self,
         url: &RemoteUrl,
         secret: Option<String>,
         remember: bool,
-    ) -> RemoteResult<Entry> {
+    ) -> RemoteResult<SignIn> {
         let origin = url.origin();
+        let kind = SecretKind::for_key_file(self.key_files.lock().contains_key(&origin));
+        let id = (origin, kind);
         let previous = {
             let mut session = self.session.lock();
             match &secret {
-                Some(s) => session.insert(origin.clone(), s.clone()),
-                None => session.remove(&origin),
+                Some(s) => session.insert(id.clone(), s.clone()),
+                None => session.remove(&id),
             }
         };
         self.disconnect(url);
-        let result = self.stat(url);
-        match (&result, &secret) {
-            (Ok(_), Some(secret)) if remember => self.secrets.save(url, secret),
-            (Ok(_), _) => {}
-            (Err(_), _) => {
-                let mut session = self.session.lock();
-                match previous {
-                    Some(p) => session.insert(origin, p),
-                    None => session.remove(&origin),
-                };
-            }
-        }
-        result
+        let entry = self.stat(url).inspect_err(|_| {
+            let mut session = self.session.lock();
+            match previous {
+                Some(p) => session.insert(id, p),
+                None => session.remove(&id),
+            };
+        })?;
+        let save_failed = remember && secret.is_some_and(|s| !self.secrets.save(url, kind, &s));
+        Ok(SignIn { entry, save_failed })
     }
 
     /// Signs in to the server of `url` with `password` for the rest of this session, without
@@ -283,13 +292,18 @@ impl Remotes {
     /// connections close, so the next request signs in with it. Whether a server that doesn't
     /// encrypt may have it is still asked.
     pub fn use_typed_password(&self, url: &RemoteUrl, password: String) {
-        self.session.lock().insert(url.origin(), password);
+        self.session
+            .lock()
+            .insert((url.origin(), SecretKind::Password), password);
         self.disconnect(url);
     }
 
     /// Forgets the server: session password, saved password and open connection.
     pub fn forget(&self, url: &RemoteUrl) {
-        self.session.lock().remove(&url.origin());
+        let origin = url.origin();
+        self.session
+            .lock()
+            .retain(|(server, _), _| server != &origin);
         self.secrets.forget(url);
         self.disconnect(url);
     }

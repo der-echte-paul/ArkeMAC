@@ -371,7 +371,11 @@ impl Workspace {
                     });
                 }
             }
-            NetDialogEvent::RemoteConnected { place, save } => {
+            NetDialogEvent::RemoteConnected {
+                place,
+                save,
+                save_failed,
+            } => {
                 let url = place.url.clone();
                 if *save {
                     let place = place.clone();
@@ -399,7 +403,13 @@ impl Workspace {
                     Some((view, path)) => (view, reopen_path_after_sign_in(path, &place.url)),
                     None => (self.active_view().clone(), url),
                 };
-                view.update(cx, |v, cx| v.navigate(path, arke_core::NavKind::New, cx));
+                view.update(cx, |v, cx| {
+                    v.navigate(path, arke_core::NavKind::New, cx);
+                    if *save_failed {
+                        v.error = Some(t!("net.remote_save_failed").into_owned());
+                        cx.notify();
+                    }
+                });
             }
         }
         cx.notify();

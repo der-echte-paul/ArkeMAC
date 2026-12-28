@@ -96,7 +96,9 @@ pub(crate) const fn ansi_encoding() -> Option<&'static arke_remote::Encoding> {
     None
 }
 
-/// Where remembered passwords go: nowhere here, nothing is remembered.
+#[cfg(target_os = "macos")]
+pub(crate) use arke_remote::creds::Keychain as SystemSecrets;
+#[cfg(not(target_os = "macos"))]
 pub(crate) use arke_remote::creds::NoSecrets as SystemSecrets;
 
 /// Phones and other portable devices: none are found here.
