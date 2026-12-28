@@ -184,7 +184,9 @@ impl gpui::Global for ReportNote {}
 
 /// Version, system and language.
 fn environment() -> String {
-    let label = if cfg!(target_os = "linux") {
+    let label = if cfg!(target_os = "macos") {
+        "macOS"
+    } else if cfg!(target_os = "linux") {
         "System"
     } else {
         "Windows"
@@ -212,7 +214,11 @@ fn system_version() -> String {
     {
         arke_platform::linux::os_release::describe()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        crate::platform::sys::macos_version()
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         crate::platform::sys::windows_version()
             .map_or_else(String::new, |(a, b, c)| format!("{a}.{b} (build {c})"))
@@ -983,6 +989,14 @@ mod tests {
         assert_eq!(installed_from(Some(PackageManager::Aur)), "AUR");
         assert_eq!(installed_from(Some(PackageManager::Apt)), "APT");
         assert_eq!(installed_from(None), "Arke's download (updates itself)");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn report_identifies_this_mac() {
+        let version = super::system_version();
+        assert!(!version.is_empty());
+        assert!(super::environment().contains(&format!("- macOS: {version}")));
     }
 
     #[test]

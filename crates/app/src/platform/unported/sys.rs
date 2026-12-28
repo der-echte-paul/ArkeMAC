@@ -382,6 +382,7 @@ pub(crate) fn elevation_declined(err: &io::Error) -> bool {
 }
 
 /// The Windows version: none here.
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn windows_version() -> Option<(u32, u32, u32)> {
     None
 }

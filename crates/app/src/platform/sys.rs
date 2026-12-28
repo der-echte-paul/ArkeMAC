@@ -158,8 +158,15 @@ pub(crate) use arke_platform::windows::takeover::shift_down;
 
 // Process and system
 // Whether the system is shutting down, and whether the network connection is metered
-/// The Windows version, for bug reports; Linux gives its os-release instead (report_page.rs).
-#[cfg(all(not(windows), not(target_os = "linux")))]
+/// macOS version and build for problem reports.
+#[cfg(target_os = "macos")]
+pub(crate) fn macos_version() -> String {
+    objc2_foundation::NSProcessInfo::processInfo()
+        .operatingSystemVersionString()
+        .to_string()
+}
+
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 pub(crate) use super::port::sys::windows_version;
 #[cfg(not(windows))]
 pub(crate) use super::port::sys::{
