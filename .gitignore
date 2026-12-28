@@ -4,3 +4,8 @@
 /dist-fast
 
 .DS_Store
+
+# Sparkle signing secrets. Only the public key and encrypted seed belong in Git.
+sparkle-unlock
+sparkle.key
+.arke-sparkle.key
