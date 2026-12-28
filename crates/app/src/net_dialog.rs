@@ -272,9 +272,10 @@ impl NetDialog {
         }
         // Ready to type right away: sign-in focuses the user name (or the password when the user
         // is known), mapping focuses the folder.
+        let focus = cx.focus_handle();
         let first = match &kind {
             #[cfg(target_os = "macos")]
-            NetDialogKind::Mount { .. } => folder.focus_handle(cx),
+            NetDialogKind::Mount { .. } => focus.clone(),
             NetDialogKind::Login { .. } => user.focus_handle(cx),
             NetDialogKind::Map { .. } if protocol == Protocol::Smb => folder.focus_handle(cx),
             NetDialogKind::Map { .. } => host.focus_handle(cx),
@@ -288,7 +289,7 @@ impl NetDialog {
             kind,
             shell,
             remotes,
-            focus: cx.focus_handle(),
+            focus,
             chip_keys: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
             letter_key: cx.focus_handle().tab_stop(true),
             letter_button: Rc::default(),

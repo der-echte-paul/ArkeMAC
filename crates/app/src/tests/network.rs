@@ -735,3 +735,97 @@ fn smb_is_not_offered_where_the_shell_cannot_connect_to_it(cx: &mut TestAppConte
         view.update(cx, |v, _| v.error = None);
     }
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_smb_saves_only_added_shares_and_opens_system_mounts(cx: &mut TestAppContext) {
+    use crate::net_dialog::NetDialogKind;
+    use crate::platform::smb::Address;
+    let fs = FakeFs::new();
+    for dir in [
+        "/start",
+        "/Volumes/Docs-1",
+        "/Volumes/Docs-1/Work",
+        "/Volumes/Other",
+    ] {
+        fs.insert_dir(dir, vec![file("item", 1)]);
+    }
+    let shell = Arc::new(FakeShell {
+        smb_mounter: Some(|address| {
+            assert!(!arke_core::fs::is_ui_thread());
+            if address == &Address::parse("smb://nas/Docs/Work").unwrap() {
+                Ok(Some("/Volumes/Docs-1/Work".into()))
+            } else if address == &Address::parse("smb://nas/Docs").unwrap() {
+                Ok(Some("/Volumes/Docs-1".into()))
+            } else if address == &Address::parse("smb://nas/Other").unwrap() {
+                Ok(Some("/Volumes/Other".into()))
+            } else {
+                Ok(None)
+            }
+        }),
+        ..Default::default()
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), "/start");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "start", loaded("/start"));
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    super::screen::connect(cx);
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_net_dialog(NetDialogKind::Map { letters: vec!['Z'] }, None, window, cx);
+        });
+    });
+    cx.run_until_parked();
+    let screen = Screen::read(cx);
+    assert!(in_dialog(&screen, "SMB / Windows").is_some());
+    for name in [
+        t!("net.letter"),
+        t!("net.password"),
+        t!("net.remember"),
+        t!("net.use_system"),
+    ] {
+        assert!(in_dialog(&screen, &name).is_none());
+    }
+    type_in(cx, &t!("net.folder"), "smb://user:pw@nas/Docs");
+    cx.simulate_keystrokes("enter");
+    assert_eq!(alerts(cx), [t!("net.need_smb")]);
+    type_in(cx, &t!("net.folder"), r"\\NAS\Docs\Work");
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "mapped", loaded("/Volumes/Docs-1/Work"));
+    assert!(shell.net_connects.lock().is_empty());
+    let saved = settings(cx).remote_places;
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].url, Path::new("smb://nas/Docs"));
+    assert!(saved[0].key_file.is_none());
+
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input("smb://nas/Other");
+    cx.simulate_keystrokes("enter");
+    wait_until(cx, &view, "temporary", loaded("/Volumes/Other"));
+    assert_eq!(settings(cx).remote_places, saved);
+
+    cx.update(|window, cx| {
+        ws.update(cx, |ws, cx| {
+            ws.open_folder_tab(saved[0].url.clone(), 1, true, window, cx);
+        });
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while ws.read_with(cx, |ws, _| ws.active_view() == &view) {
+        cx.run_until_parked();
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let tab = ws.read_with(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &tab, "reconnected", loaded("/Volumes/Docs-1"));
+
+    cx.dispatch_action(FocusPathBar);
+    cx.simulate_input("smb://nas/cancel");
+    cx.simulate_keystrokes("enter");
+    while ws.read_with(cx, |ws, _| ws.net_dialog_for_test().is_some()) {
+        cx.run_until_parked();
+        assert!(Instant::now() < deadline);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    assert!(tab.read_with(cx, |v, _| loaded("/Volumes/Docs-1")(v)));
+    assert_eq!(settings(cx).remote_places, saved);
+}

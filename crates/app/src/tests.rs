@@ -692,6 +692,8 @@ struct FakeShell {
     pub(crate) no_default_app_change: std::sync::atomic::AtomicBool,
     /// The shell can't connect to SMB shares (`connects_smb`).
     pub(crate) no_smb: std::sync::atomic::AtomicBool,
+    #[cfg(target_os = "macos")]
+    smb_mounter: Option<crate::platform::smb::Mounter>,
     /// Shares are folders the system mounts, as on Linux (`mounts_smb`): `Some` holds the folder
     /// each mounted `\\server\share` is shown in; `net_connect` mounts one in `<root>\server\share`.
     pub(crate) smb_mounts: Mutex<Option<SmbMounts>>,
@@ -2233,6 +2235,11 @@ impl Shell for FakeShell {
         !self
             .no_windows_eject
             .load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn smb_mounter(&self) -> Option<crate::platform::smb::Mounter> {
+        self.smb_mounter
     }
 
     fn connects_smb(&self) -> bool {
