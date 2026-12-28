@@ -16,7 +16,25 @@ root="$CI_API_V4_URL/projects/42/packages/generic"
 package="arke-macos-nightly-$arch"
 current="$registry/$package-feed/1.0.0/appcast.xml"
 mkdir -p "$work/stage" "$registry" "$work/bin"
-(umask 077; head -c 32 /dev/urandom | base64 > "$ARKE_SPARKLE_KEY_FILE")
+# Exercise encryption with an independent test pair, never the release seed.
+umask 077
+swift -e '
+import CryptoKit
+import Foundation
+let key = Curve25519.Signing.PrivateKey()
+try key.rawRepresentation.base64EncodedData().write(to: URL(fileURLWithPath: CommandLine.arguments[1]))
+print(key.publicKey.rawRepresentation.base64EncodedString())
+' "$work/seed" > "$work/pub"
+head -c 32 /dev/urandom | base64 > "$work/unlock"
+swiftc packaging/macos/sparkle-key.swift -o "$work/key-tool"
+"$work/key-tool" seal "$work/unlock" "$work/pub" "$work/seed" "$work/encrypted"
+if "$work/key-tool" open "$work/pub" "$work/pub" "$work/encrypted" "$work/bad"; then
+    echo "Decrypted with the wrong key" >&2
+    exit 1
+fi
+[[ ! -e $work/bad ]]
+"$work/key-tool" open "$work/unlock" "$work/pub" "$work/encrypted" "$ARKE_SPARKLE_KEY_FILE"
+cmp "$work/seed" "$ARKE_SPARKLE_KEY_FILE"
 
 # Store successful PUT bodies by URL. GETs must always be anonymous.
 cat > "$work/bin/curl" <<'STUB'

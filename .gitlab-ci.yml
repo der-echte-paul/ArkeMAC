@@ -21,7 +21,7 @@ build-macos:
           channel=nightly
         fi
       fi
-      if [[ -n "$channel" && ( -n "${ARKE_SPARKLE_PUBLIC_KEY:-}" || -n "${ARKE_SPARKLE_KEY_FILE:-}" ) ]]; then
+      if [[ -n "$channel" && ( -n "${ARKE_SPARKLE_UNLOCK_FILE:-}" || -n "${ARKE_SPARKLE_KEY_FILE:-}" || -n "${ARKE_SPARKLE_PUBLIC_KEY:-}" ) ]]; then
         ARKE_UPDATE_CHANNEL="$channel" ARKE_BUILD_NUMBER="$CI_PIPELINE_IID" ./packaging/macos/update.sh --publish
       else
         ./packaging/macos/dmg.sh

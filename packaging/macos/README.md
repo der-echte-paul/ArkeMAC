@@ -60,26 +60,25 @@ storage URLs. The source repository can stay private.
    (e.g. `v*`) for **stable** builds. Use a trusted macOS shell runner
    tagged `macos` with the build tools listed above. The pipeline initiator
    must be able to publish packages.
-4. Configure the two protected variables below under **Settings → CI/CD →
-   Variables**. Turn off variable expansion. Store the private value as
-   **Masked and hidden** when available.
+4. Under **Settings → CI/CD → Variables**, add one variable named
+   `ARKE_SPARKLE_UNLOCK_FILE`. Choose **File**, **Protected** and
+   **Masked and hidden**. Disable variable expansion. Paste the single
+   base64 line from the separate unlock file into **Value**. On the Mac
+   where this key was created, copy it without displaying it in Terminal.
 
-| Key | Type | Value |
-| --- | --- | --- |
-| `ARKE_SPARKLE_PUBLIC_KEY` | Variable | Base64 public key printed by `generate_keys -p` |
-| `ARKE_SPARKLE_KEY_FILE` | File | Contents of the private key export, a single base64 string |
+   ```sh
+   tr -d '\r\n' < "$HOME/.config/arke-signing/sparkle-unlock" | pbcopy
+   ```
 
-Use the same signing key for every release. If you have no existing key,
-run the following once on a trusted Mac from the repository root.
-Sparkle stores the key in the login Keychain. Keep a secure backup and
-remove the temporary export after configuring CI.
+The public key in `sparkle.pub` goes into Arke. The private Sparkle seed in
+`sparkle.key.enc` is encrypted with AES-256-GCM. Keep the unlock file
+outside the repository and store a secure backup. The original signing key
+is also in the signing Mac's login Keychain under the Sparkle account
+`arke`. Keep that key across releases so installed apps trust new versions.
 
-```sh
-sdk=$(./packaging/macos/sparkle.sh)
-"$sdk/bin/generate_keys" --account arke
-"$sdk/bin/generate_keys" --account arke -p
-(umask 077 && "$sdk/bin/generate_keys" --account arke -x "$HOME/.arke-sparkle.key")
-```
+After building the DMG, the signing job decrypts the seed into a temporary
+directory, checks that the public key matches and removes the temporary
+file on exit. Only run protected pipelines with trusted code and runners.
 
 GitLab supplies `CI_API_V4_URL`, `CI_PROJECT_ID`, `CI_PIPELINE_IID` and
 `CI_JOB_TOKEN`. The job uses the token only for uploads. No custom server
@@ -89,8 +88,8 @@ URL, web directory or personal access token is required.
 
 Run a new pipeline on the protected default branch. For stable releases,
 push a protected tag matching `vX.Y.Z`. Merge request pipelines, other refs
-and projects without either key use the regular DMG build. Configuring
-only one key makes the update job fail.
+and projects without signing variables use the regular DMG build. A wrong
+unlock key stops publication.
 
 Each installation follows one channel and CPU architecture. For example,
 a nightly arm64 build with pipeline number 1234 uses these paths below
@@ -118,12 +117,14 @@ generating the feed.
 ### Local check
 
 Run `./packaging/macos/test-updates.sh` to test publication with temporary
-keys and a simulated registry. To build a real signed DMG locally, set
-`ARKE_SPARKLE_PUBLIC_KEY` and `ARKE_SPARKLE_KEY_FILE` (path to the exported
-key) and substitute your instance and project ID below. Without
-`--publish` the script only writes files to `dist/updates/`.
+keys and a simulated registry. To build a signed DMG locally, substitute
+your instance and project ID below. Without `--publish` the script only
+writes files to `dist/updates/`. A separate test pair can also be supplied
+through `ARKE_SPARKLE_PUBLIC_KEY` and `ARKE_SPARKLE_KEY_FILE` with
+`ARKE_SPARKLE_UNLOCK_FILE` unset.
 
 ```sh
+ARKE_SPARKLE_UNLOCK_FILE="$HOME/.config/arke-signing/sparkle-unlock" \
 CI_API_V4_URL=https://gitlab.example.com/api/v4 CI_PROJECT_ID=42 \
 ARKE_UPDATE_CHANNEL=nightly ARKE_BUILD_NUMBER=101 ./packaging/macos/update.sh
 ```
