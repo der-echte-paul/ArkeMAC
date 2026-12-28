@@ -234,14 +234,22 @@ pub enum ArchiveError {
         source: SystemReaderError,
     },
     /// Neither archiveint.dll nor tar.exe is available, so this format can't be read at all.
-    #[error("{}", t!("archive.system_missing", format = .format))]
+    #[error("{}", if cfg!(target_os = "macos") {
+        t!("archive.system_missing_mac", format = .format)
+    } else {
+        t!("archive.system_missing", format = .format)
+    })]
     SystemReaderMissing {
         /// Format label (`RAR`, `tar.xz`...).
         format: &'static str,
     },
     /// Only the older tar.exe is available and it can't read this file: either the file is damaged
     /// or that tar.exe predates support for the format (Windows 10's has no RAR5, xz or zstd).
-    #[error("{}", t!("archive.system_unsupported", format = .format, error = .source))]
+    #[error("{}", if cfg!(target_os = "macos") {
+        t!("archive.system_unsupported_mac", format = .format, error = .source)
+    } else {
+        t!("archive.system_unsupported", format = .format, error = .source)
+    })]
     SystemUnsupported {
         /// Format label (`RAR`, `tar.xz`...).
         format: &'static str,
@@ -2546,6 +2554,24 @@ mod tests {
     mod split_sets;
     mod take;
     mod tree;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_archive_errors_preserve_format_and_reader_details() {
+        let missing = ArchiveError::SystemReaderMissing { format: "RAR" }.to_string();
+        let unsupported = ArchiveError::SystemUnsupported {
+            format: "RAR",
+            source: SystemReaderError {
+                code: 1,
+                message: "reader error".into(),
+            },
+        }
+        .to_string();
+        assert!(unsupported.contains("reader error"));
+        for text in [missing, unsupported] {
+            assert!(text.contains("RAR") && !text.contains("Windows"), "{text}");
+        }
+    }
 
     /// Tests run only in their own folder under %TEMP%, deleted afterwards (also when a test
     /// panics). The second field is what deletes it.

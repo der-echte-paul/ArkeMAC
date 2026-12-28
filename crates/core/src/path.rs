@@ -662,7 +662,11 @@ pub enum NameError {
     #[error("{}", t!("name.too_long"))]
     TooLong,
     /// A reserved device name (CON, NUL, COM1...), with or without an extension.
-    #[error("{}", t!("name.reserved"))]
+    #[error("{}", if cfg!(target_os = "macos") {
+        t!("name.reserved_mac")
+    } else {
+        t!("name.reserved")
+    })]
     Reserved,
 }
 
@@ -1284,6 +1288,15 @@ mod unix_tests {
     use std::path::{Path, PathBuf};
 
     use super::{breadcrumbs, resolve_input};
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_reserved_name_message_identifies_arke() {
+        let text = super::validate_file_name("NUL.txt")
+            .unwrap_err()
+            .to_string();
+        assert!(text.contains("Arke") && !text.contains("Windows"), "{text}");
+    }
 
     #[test]
     fn crumbs_start_at_the_file_system_root() {

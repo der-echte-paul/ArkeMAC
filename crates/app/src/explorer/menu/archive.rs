@@ -145,6 +145,7 @@ const fn can_not_read(e: &archive::ArchiveError) -> bool {
 /// On Windows 10, a format only Windows 11 reads (RAR, 7z, tar.xz...): said as it is, rather than
 /// "may be damaged" (#858). The Open button next to it hands the file to the program Windows has
 /// for it.
+#[cfg(any(windows, test))]
 fn windows10_format(e: &archive::ArchiveError, windows_11: bool) -> Option<String> {
     match e {
         archive::ArchiveError::SystemUnsupported { format, .. } if !windows_11 => {
@@ -670,8 +671,11 @@ impl Explorer {
         match result {
             Err(e) => {
                 // `supports_mica`: Windows 11, build 22000 or later.
+                #[cfg(windows)]
                 let error = windows10_format(&e, crate::platform::sys::supports_mica())
                     .unwrap_or_else(|| e.to_string());
+                #[cfg(not(windows))]
+                let error = e.to_string();
                 self.error = Some(t!("extract.failed", name = name, error = error).into_owned());
                 // Compressed in a way Arke can't read: the app Windows has for it may (#341).
                 if can_not_read(&e) {
