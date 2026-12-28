@@ -38,6 +38,9 @@ impl Address {
         let url = text
             .get(..6)
             .is_some_and(|s| s.eq_ignore_ascii_case("smb://"));
+        if url && text[6..].starts_with(['/', '\\']) {
+            return None;
+        }
         let (server, share, below) = arke_core::net::smb_parts(text)?;
         // Only a host (optionally with a port), never userinfo, options or credentials.
         let (host, port) = if server.starts_with('[') {
@@ -64,7 +67,9 @@ impl Address {
             (host, port)
         };
         if host.trim_matches('.').is_empty()
-            || port.is_some_and(|p| p.parse::<u16>().unwrap_or(0) == 0)
+            || port.is_some_and(|p| {
+                !p.bytes().all(|b| b.is_ascii_digit()) || p.parse::<u16>().unwrap_or(0) == 0
+            })
         {
             return None;
         }
@@ -288,6 +293,7 @@ mod tests {
     fn refuses_credentials_and_path_escapes() {
         for invalid in [
             "smb://nas",
+            "smb:///nas/share",
             "smb://user:pw@nas/docs",
             "smb://a%40nas/docs",
             "smb://nas/..",
@@ -296,6 +302,7 @@ mod tests {
             "smb://nas/share/%00",
             "smb://nas/share/%5Croot",
             "smb://nas:0/docs",
+            "smb://nas:+445/docs",
         ] {
             assert!(Address::parse(invalid).is_none(), "{invalid}");
         }

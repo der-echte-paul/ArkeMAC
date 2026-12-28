@@ -1359,6 +1359,22 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "the channel to the thread that holds the bus name; set once, never drawn",
     ),
     (
+        "platform/macos/clipboard.rs CUT",
+        "the pasteboard generation of a cut, read when interpreting pasteboard data",
+    ),
+    (
+        "platform/macos/smb.rs EVENTS",
+        "the channel for NSWorkspace volume notifications, installed once and never drawn",
+    ),
+    (
+        "platform/macos/smb.rs LISTED",
+        "the SMB identities of the places just loaded, published with the places that redraw the sidebar",
+    ),
+    (
+        "platform/unported/sys.rs LOCALE",
+        "the macOS user locale, read once and immutable thereafter",
+    ),
+    (
         "platform/windows.rs IDENTITY",
         "the taskbar identity, read once",
     ),

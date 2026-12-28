@@ -649,7 +649,11 @@ impl Workspace {
                 None => Err(String::new()),
             };
             let _ = this.update(cx, |this, cx| match result {
-                Ok(()) => this.reload_all_places(cx),
+                Ok(()) => {
+                    #[cfg(target_os = "macos")]
+                    this.leave_drive(&drive, cx);
+                    this.reload_all_places(cx);
+                }
                 Err(error) => {
                     log::info!("disconnect {} failed: {error}", drive.display());
                     view.update(cx, |v, cx| {
@@ -699,6 +703,13 @@ impl Workspace {
 
 /// Whether `path` is on the drive whose root is `drive` (letters in any case).
 fn on_drive(path: &Path, drive: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    if drive.is_absolute() {
+        // macOS has mount directories, not drive letters. Compare whole
+        // components so disconnecting Docs never moves a tab on Docs-1.
+        return drive.parent().is_some()
+            && arke_core::archive_path::holding_file(path).starts_with(drive);
+    }
     arke_core::watches::volume_key(path)
         .is_some_and(|v| arke_core::watches::volume_key(drive) == Some(v))
 }
@@ -706,6 +717,16 @@ fn on_drive(path: &Path, drive: &Path) -> bool {
 #[cfg(test)]
 mod eject_notice_tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_smb_disconnect_leaves_only_tabs_on_that_volume() {
+        let volume = Path::new("/Volumes/Docs");
+        assert!(on_drive(volume, volume));
+        assert!(on_drive(Path::new("/Volumes/Docs/Work"), volume));
+        assert!(!on_drive(Path::new("/Volumes/Docs-1/Work"), volume));
+        assert!(!on_drive(Path::new("/Users/me"), volume));
+    }
 
     #[test]
     fn a_disc_is_said_ejected_and_a_removable_drive_safe_to_remove() {
