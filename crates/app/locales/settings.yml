@@ -8924,3 +8924,57 @@ settings.search_default_arke:
   uk: Власні файли Arke
   sk: Vlastné súbory Arke
   cs: Vlastní soubory Arke
+settings.size_units_binary_mac:
+  en: "1 KB = 1024 bytes"
+  zh-TW: "1 KB = 1024 位元組"
+  zh-CN: "1 KB = 1024 字节"
+  de: 1 KB = 1024 Bytes
+  es: 1 KB = 1024 bytes
+  pt-BR: 1 KB = 1024 bytes
+  ja: 1 KB = 1024 バイト
+  ru: "1 КБ = 1024 байт"
+  fr: "1 Ko = 1024 octets"
+  ko: "1 KB = 1024바이트"
+  th: "1 KB = 1024 ไบต์"
+  vi: 1 KB = 1024 byte
+  it: 1 KB = 1024 byte
+  pl: 1 KB = 1024 bajtów
+  uk: 1 КБ = 1024 байт
+  sk: 1 KB = 1024 bajtov
+  cs: 1 KB = 1024 bajtů
+settings.reset_all_message_mac:
+  en: "Settings will return to their defaults. Favorites, context menu, keyboard shortcuts, search exclusions and macOS integration will stay as they are."
+  zh-TW: "設定將重設為預設值。喜好項目、快速鍵選單、鍵盤快速鍵、搜尋排除項目與 macOS 整合設定將維持不變。"
+  zh-CN: "设置将恢复默认值。收藏夹、右键菜单、键盘快捷键、搜索排除项和 macOS 集成设置保持不变。"
+  de: "Arke setzt die Einstellungen auf die Standardwerte zurück. Favoriten, Kontextmenü, Tastenkombinationen, von der Suche ausgeschlossene Ordner und die Einbindung in macOS bleiben unverändert."
+  es: "Se restablecerán los ajustes predeterminados. Se conservarán los favoritos, el menú contextual, los atajos de teclado, las exclusiones de búsqueda y la integración con macOS."
+  pt-BR: "Os ajustes voltarão aos padrões. Favoritos, menu de contexto, atalhos de teclado, exclusões de busca e integração com o macOS permanecerão inalterados."
+  ja: "設定をデフォルトに戻します。お気に入り、コンテキストメニュー、キーボードショートカット、検索の除外設定、macOS との連携は変更されません。"
+  ru: "Настройки вернутся к исходным значениям. Избранное, контекстное меню, сочетания клавиш, исключения поиска и интеграция с macOS не изменятся."
+  fr: "Les réglages par défaut seront rétablis. Les favoris, le menu contextuel, les raccourcis clavier, les exclusions de recherche et l’intégration à macOS resteront inchangés."
+  ko: "설정이 기본값으로 돌아갑니다. 즐겨찾기, 컨텍스트 메뉴, 키보드 단축키, 검색 제외 항목 및 macOS 통합 설정은 유지됩니다."
+  th: "การตั้งค่าจะกลับเป็นค่าเริ่มต้น โดยรายการโปรด เมนูบริบท ปุ่มลัด รายการที่ยกเว้นจากการค้นหา และการทำงานร่วมกับ macOS จะไม่เปลี่ยนแปลง"
+  vi: "Các cài đặt sẽ trở về mặc định. Mục ưa thích, menu ngữ cảnh, phím tắt, các mục loại trừ khỏi tìm kiếm và tích hợp macOS được giữ nguyên."
+  it: "Verranno ripristinate le impostazioni predefinite. Preferiti, menu contestuale, abbreviazioni da tastiera, esclusioni dalla ricerca e integrazione con macOS rimarranno invariati."
+  pl: "Ustawienia powrócą do wartości domyślnych. Ulubione, menu kontekstowe, skróty klawiszowe, wykluczenia wyszukiwania i integracja z macOS pozostaną bez zmian."
+  uk: "Налаштування повернуться до типових значень. Обране, контекстне меню, клавіатурні скорочення, винятки пошуку й інтеграція з macOS не зміняться."
+  sk: "Obnovia sa predvolené nastavenia. Obľúbené položky, kontextové menu, klávesové skratky, vylúčenia z vyhľadávania a integrácia s macOS sa nezmenia."
+  cs: "Obnoví se výchozí nastavení. Oblíbené položky, místní nabídka, klávesové zkratky, výjimky vyhledávání a integrace s macOS zůstanou beze změny."
+settings.portable_mac:
+  en: "Portable mode keeps Arke’s data in the data folder next to the executable. Some macOS integration options are unavailable."
+  zh-TW: "可攜模式會將 Arke 的資料存放在執行檔旁的 data 檔案夾中。部分 macOS 整合選項無法使用。"
+  zh-CN: "便携模式会将 Arke 的数据保存在可执行文件旁的 data 文件夹中。部分 macOS 集成选项不可用。"
+  de: "Im portablen Modus speichert Arke seine Daten im Ordner „data“ neben der ausführbaren Datei. Einige Optionen zur Einbindung in macOS sind deaktiviert."
+  es: "En modo portátil, Arke guarda sus datos en la carpeta data junto al ejecutable. Algunas opciones de integración con macOS no están disponibles."
+  pt-BR: "No modo portátil, o Arke salva os dados na pasta data ao lado do executável. Algumas opções de integração com o macOS ficam indisponíveis."
+  ja: "ポータブルモードでは実行ファイルと同じ場所にある data フォルダにデータを保存します。macOS との連携の一部は利用できません。"
+  ru: "В переносном режиме Arke хранит данные в папке data рядом с исполняемым файлом. Некоторые параметры интеграции с macOS недоступны."
+  fr: "En mode portable, Arke conserve ses données dans le dossier data à côté de l’exécutable. Certaines options d’intégration à macOS sont indisponibles."
+  ko: "포터블 모드에서는 실행 파일 옆의 data 폴더에 데이터를 저장합니다. 일부 macOS 통합 옵션은 사용할 수 없습니다."
+  th: "โหมดพกพาจะเก็บข้อมูลของ Arke ในโฟลเดอร์ data ถัดจากไฟล์ปฏิบัติการ ตัวเลือกการทำงานร่วมกับ macOS บางอย่างจะใช้ไม่ได้"
+  vi: "Ở chế độ di động, Arke lưu dữ liệu trong thư mục data cạnh tệp thực thi. Một số tùy chọn tích hợp macOS không khả dụng."
+  it: "In modalità portatile Arke salva i dati nella cartella data accanto all’eseguibile. Alcune opzioni di integrazione con macOS non sono disponibili."
+  pl: "W trybie przenośnym Arke zapisuje dane w folderze data obok pliku wykonywalnego. Niektóre opcje integracji z macOS są niedostępne."
+  uk: "У переносному режимі Arke зберігає дані в папці data поруч із виконуваним файлом. Деякі параметри інтеграції з macOS недоступні."
+  sk: "V prenosnom režime Arke ukladá údaje do priečinka data vedľa spustiteľného súboru. Niektoré možnosti integrácie s macOS sú nedostupné."
+  cs: "V přenosném režimu ukládá Arke data do složky data vedle spustitelného souboru. Některé možnosti integrace s macOS nejsou dostupné."

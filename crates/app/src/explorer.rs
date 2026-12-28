@@ -1502,6 +1502,12 @@ pub(crate) struct NoticeAction {
 
 pub(crate) use crate::platform::spawn_thread;
 
+const PATH_PLACEHOLDER: &str = if cfg!(target_os = "macos") {
+    "path.placeholder_mac"
+} else {
+    "path.placeholder"
+};
+
 /// Most folders the back and forward buttons' menu lists.
 pub(crate) const HISTORY_MENU_MAX: usize = 15;
 
@@ -1527,7 +1533,7 @@ impl Explorer {
         let (events_tx, dir_service, search, event_loop) =
             Self::start_services(&services, &start_path, cx);
 
-        let path_input = cx.new(|cx| TextInput::new(t!("path.placeholder").to_string(), cx));
+        let path_input = cx.new(|cx| TextInput::new(t!(PATH_PLACEHOLDER).to_string(), cx));
         let input_focus = path_input.read(cx).focus_handle(cx);
         let filter_input = cx.new(|cx| TextInput::new(t!("filter.placeholder").to_string(), cx));
         // Thumbnail and system icon cache is shared app-wide; repaint when new images load.

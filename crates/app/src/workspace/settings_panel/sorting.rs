@@ -334,7 +334,14 @@ pub(super) fn dates(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
 /// 1024 or 1000 bytes to a kilobyte.
 pub(super) fn size_units_options() -> [(bool, Cow<'static, str>); 2] {
     [
-        (false, t!("settings.size_units_binary")),
+        (
+            false,
+            if cfg!(target_os = "macos") {
+                t!("settings.size_units_binary_mac")
+            } else {
+                t!("settings.size_units_binary")
+            },
+        ),
         (true, t!("settings.size_units_decimal")),
     ]
 }

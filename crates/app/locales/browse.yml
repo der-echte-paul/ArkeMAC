@@ -7444,3 +7444,21 @@ tabs.all:
   uk: Усі вкладки
   sk: Všetky karty
   cs: Všechny karty
+path.placeholder_mac:
+  en: Type a path, e.g. /Applications or /Users
+  zh-TW: 輸入路徑，例如 /Applications 或 /Users
+  zh-CN: 输入路径，例如 /Applications 或 /Users
+  de: "Pfad eingeben, z. B. /Applications oder /Users"
+  es: "Escriba una ruta, p. ej. /Applications o /Users"
+  pt-BR: "Digite um caminho, por exemplo /Applications ou /Users"
+  ja: "パスを入力（例: /Applications、/Users）"
+  ru: "Введите путь, например /Applications или /Users"
+  fr: "Saisissez un chemin, par ex. /Applications ou /Users"
+  ko: "경로 입력(예: /Applications, /Users)"
+  th: "พิมพ์พาธ เช่น /Applications หรือ /Users"
+  vi: "Nhập đường dẫn, ví dụ /Applications hoặc /Users"
+  it: "Digita un percorso, ad esempio /Applications o /Users"
+  pl: "Wpisz ścieżkę, np. /Applications lub /Users"
+  uk: "Введіть шлях, наприклад /Applications або /Users"
+  sk: "Zadajte cestu, napr. /Applications alebo /Users"
+  cs: "Zadejte cestu, např. /Applications nebo /Users"

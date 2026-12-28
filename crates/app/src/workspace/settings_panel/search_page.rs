@@ -476,7 +476,11 @@ fn default_rows(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> Vec<AnyElement
     let mut rows = vec![card(
         Icon::Folder,
         t!("settings.search_defaults", count = rules.len().to_string()),
-        Some(t!("settings.search_defaults_desc")),
+        Some(if cfg!(target_os = "macos") {
+            t!("settings.search_default_arke")
+        } else {
+            t!("settings.search_defaults_desc")
+        }),
         toggle,
     )];
     if !open {

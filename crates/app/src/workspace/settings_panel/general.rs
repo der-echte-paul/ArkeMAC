@@ -50,7 +50,7 @@ pub(super) fn portable_note(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> Any
         .px(theme::s_4())
         .text_size(theme::fs_12())
         .text_color(theme::text_subtle())
-        .child(readable(t!("settings.portable").into_owned()))
+        .child(readable(t!(crate::settings::PORTABLE_LABEL).into_owned()))
         .into_any_element()
 }
 

@@ -96,7 +96,7 @@ pub(super) fn dark_style(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyEle
 pub(super) fn file_icons_options() -> [(FileIcons, Cow<'static, str>); 2] {
     [
         (FileIcons::Arke, Cow::Borrowed("Arke")),
-        (FileIcons::System, t!("settings.file_icons_system")),
+        (FileIcons::System, FileIcons::system_label()),
     ]
 }
 
@@ -363,6 +363,7 @@ pub(super) fn theme_label(mode: ThemeMode) -> Cow<'static, str> {
 pub(super) fn accent_label(accent: Accent) -> String {
     match accent {
         Accent::Arke => t!("accent.arke").into_owned(),
+        Accent::Windows if cfg!(target_os = "macos") => t!("settings.theme_system").into_owned(),
         Accent::Windows => t!("settings.accent_windows").into_owned(),
         Accent::Color(color) => color_label(color),
     }

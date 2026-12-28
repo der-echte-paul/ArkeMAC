@@ -569,7 +569,7 @@ pub(super) static ROWS: &[Row] = &[
     Row::new(
         (P::General, G::GeneralNote, 10),
         "portable-general",
-        "settings.portable",
+        crate::settings::PORTABLE_LABEL,
         general::portable_note,
     )
     .when(|_| crate::paths::is_portable()),
@@ -1517,8 +1517,8 @@ pub(super) static ROWS: &[Row] = &[
         context_menu::expand_more,
     )
     .words(&["more options", "show more options", "windows menu", "third party"])
-    // Nothing to show in the menu while "More options" is hidden from it.
-    .when(|p| !p.s.menu_hidden.iter().any(|k| k == "more_options"))
+    // The Mac shell provides no extra menu entries.
+    .when(|p| !cfg!(target_os = "macos") && !p.s.menu_hidden.iter().any(|k| k == "more_options"))
     .holds(on_off!(expand_more_options)),
     Row::new(
         (P::ContextMenu, G::Menu, 7),
@@ -1567,7 +1567,7 @@ pub(super) static ROWS: &[Row] = &[
     Row::new(
         (P::Integration, G::IntegrationNote, 10),
         "portable-integration",
-        "settings.portable",
+        crate::settings::PORTABLE_LABEL,
         general::portable_note,
     )
     .when(|_| crate::paths::is_portable()),
