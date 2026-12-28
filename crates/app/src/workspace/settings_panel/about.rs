@@ -16,12 +16,18 @@ use crate::assets::Icon;
 use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
-/// What Arke is, under its name: a file explorer for Windows, or for Linux.
-const TAGLINE: &str = if cfg!(windows) {
-    "settings.about_tagline"
-} else {
-    "settings.about_tagline_linux"
-};
+fn tagline() -> Cow<'static, str> {
+    if cfg!(windows) {
+        t!("settings.about_tagline")
+    } else {
+        let platform = if cfg!(target_os = "macos") {
+            "macOS"
+        } else {
+            "Linux"
+        };
+        t!("settings.about_tagline_unix", platform = platform)
+    }
+}
 
 pub(super) fn header(_: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     about_header()
@@ -176,7 +182,7 @@ fn about_header() -> AnyElement {
                 .child(
                     div()
                         .text_size(theme::fs_13())
-                        .child(readable(t!(TAGLINE).into_owned())),
+                        .child(readable(tagline().into_owned())),
                 )
                 .child(
                     div()
