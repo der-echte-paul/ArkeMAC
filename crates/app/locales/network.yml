@@ -1193,3 +1193,39 @@ net.insecure_allow:
   uk: Дозволити для цього розташування
   sk: Povoliť pre toto umiestnenie
   cs: Povolit pro toto umístění
+net.smb_intro:
+  en: macOS handles sign-in and can save the password in Keychain.
+  zh-TW: macOS 負責登入，並可將密碼儲存在鑰匙圈中。
+  zh-CN: macOS 负责登录，并可将密码保存在钥匙串中。
+  de: macOS übernimmt die Anmeldung und kann das Passwort im Schlüsselbund speichern.
+  es: macOS gestiona el inicio de sesión y puede guardar la contraseña en el llavero.
+  pt-BR: O macOS gerencia o início de sessão e pode salvar a senha nas Chaves.
+  ja: macOS がサインインを処理します。パスワードはキーチェーンに保存できます。
+  ru: macOS выполняет вход и может сохранить пароль в Связке ключей.
+  fr: macOS gère la connexion et peut enregistrer le mot de passe dans le trousseau.
+  ko: macOS에서 로그인을 처리하며 암호를 키체인에 저장할 수 있습니다.
+  th: macOS จะจัดการการลงชื่อเข้าใช้และสามารถบันทึกรหัสผ่านในพวงกุญแจได้
+  vi: macOS xử lý việc đăng nhập và có thể lưu mật khẩu vào Chuỗi khóa.
+  it: macOS gestisce l’accesso e può salvare la password nel portachiavi.
+  pl: macOS obsługuje logowanie i może zapisać hasło w pęku kluczy.
+  uk: macOS виконує вхід і може зберегти пароль у В’язці ключів.
+  sk: macOS spravuje prihlásenie a môže uložiť heslo do Kľúčenky.
+  cs: macOS zajišťuje přihlášení a může uložit heslo do Klíčenky.
+net.need_smb:
+  en: Enter a share without credentials, for example smb://server/share
+  zh-TW: 請輸入不含登入資訊的共用位址，例如 smb://server/share
+  zh-CN: 请输入不含登录信息的共享地址，例如 smb://server/share
+  de: Geben Sie die Freigabe ohne Anmeldedaten ein, z. B. smb://server/Freigabe
+  es: Escriba el recurso sin credenciales, por ejemplo smb://servidor/recurso
+  pt-BR: Informe o compartilhamento sem credenciais, por exemplo smb://servidor/pasta
+  ja: 認証情報を含めずに共有先を入力してください（例 smb://server/share）
+  ru: Укажите адрес без учётных данных, например smb://server/share
+  fr: Saisissez un partage sans identifiants, par exemple smb://serveur/partage
+  ko: 로그인 정보 없이 공유 주소를 입력하세요. 예시 smb://server/share
+  th: ป้อนที่อยู่ที่แชร์โดยไม่ใส่ข้อมูลเข้าสู่ระบบ เช่น smb://server/share
+  vi: Nhập địa chỉ chia sẻ không có thông tin đăng nhập, ví dụ smb://server/share
+  it: Inserisci una condivisione senza credenziali, ad esempio smb://server/share
+  pl: Wpisz adres udziału bez danych logowania, np. smb://serwer/udział
+  uk: Введіть адресу без облікових даних, наприклад smb://server/share
+  sk: Zadajte adresu bez prihlasovacích údajov, napríklad smb://server/share
+  cs: Zadejte adresu bez přihlašovacích údajů, například smb://server/share

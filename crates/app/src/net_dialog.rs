@@ -58,6 +58,12 @@ pub(crate) fn bind_keys(cx: &mut App) {
 pub(crate) enum NetDialogKind {
     /// Sign in to this share
     Login { share: PathBuf },
+    /// A typed address or saved location. macOS handles authentication.
+    #[cfg(target_os = "macos")]
+    Mount {
+        address: crate::platform::smb::Address,
+        new_tab: Option<bool>,
+    },
     /// Add a network location: map a drive (`letters` are the unused drive letters) or add an
     /// SFTP, WebDAV or FTP server
     Map { letters: Vec<char> },
@@ -73,6 +79,12 @@ pub(crate) enum NetDialogEvent {
     /// Connected. `not_remembered`: "Remember my credentials" was ticked and Windows refused to
     /// save them (its error code).
     Connected { not_remembered: Option<u32> },
+    #[cfg(target_os = "macos")]
+    Mounted {
+        folder: PathBuf,
+        save: Option<PathBuf>,
+        new_tab: Option<bool>,
+    },
     /// Connected to an SFTP, WebDAV or FTP server; `save` adds it to the sidebar.
     RemoteConnected { place: RemotePlace, save: bool },
     /// Canceled or closed
@@ -88,6 +100,16 @@ pub(crate) enum Protocol {
     Sftp,
     WebDav,
     Ftp,
+}
+
+fn system_smb(shell: &dyn Shell) -> bool {
+    #[cfg(target_os = "macos")]
+    return shell.smb_mounter().is_some();
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = shell;
+        false
+    }
 }
 
 impl Protocol {
@@ -198,7 +220,12 @@ impl NetDialog {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let folder = cx.new(|cx| TextInput::new(r"\\server\share", cx).key_stop());
+        let hint = if system_smb(shell.as_ref()) {
+            "smb://server/share"
+        } else {
+            r"\\server\share"
+        };
+        let folder = cx.new(|cx| TextInput::new(hint, cx).key_stop());
         let host = cx.new(|cx| TextInput::new(t!("net.host_hint").to_string(), cx).key_stop());
         let port = cx.new(|cx| TextInput::new("22", cx).key_stop());
         let path = cx.new(|cx| TextInput::new("/", cx).key_stop());
@@ -246,6 +273,8 @@ impl NetDialog {
         // Ready to type right away: sign-in focuses the user name (or the password when the user
         // is known), mapping focuses the folder.
         let first = match &kind {
+            #[cfg(target_os = "macos")]
+            NetDialogKind::Mount { .. } => folder.focus_handle(cx),
             NetDialogKind::Login { .. } => user.focus_handle(cx),
             NetDialogKind::Map { .. } if protocol == Protocol::Smb => folder.focus_handle(cx),
             NetDialogKind::Map { .. } => host.focus_handle(cx),
@@ -382,6 +411,8 @@ impl NetDialog {
     /// Target share; `None` if empty or not shaped like a share.
     fn target(&self, cx: &App) -> Option<PathBuf> {
         match &self.kind {
+            #[cfg(target_os = "macos")]
+            NetDialogKind::Mount { .. } => None,
             NetDialogKind::Login { share } => Some(share.clone()),
             NetDialogKind::Map { .. } | NetDialogKind::RemoteLogin { .. } => {
                 let text = self.folder.read(cx).committed_text();
@@ -459,12 +490,63 @@ impl NetDialog {
         .ok_or_else(|| t!("net.bad_address").into_owned())
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn submit_mount(&mut self, cx: &mut Context<Self>) {
+        use crate::platform::smb::Address;
+        let Some(mount) = self.shell.smb_mounter() else {
+            return;
+        };
+        let (address, save, new_tab) = match &self.kind {
+            NetDialogKind::Mount { address, new_tab } => (address.clone(), None, *new_tab),
+            NetDialogKind::Map { .. } => {
+                let Some(address) = Address::parse(&self.folder.read(cx).committed_text()) else {
+                    self.error = Some(t!("net.need_smb").into_owned().into());
+                    cx.notify();
+                    return;
+                };
+                let save = address.url();
+                (address, Some(save), None)
+            }
+            _ => return,
+        };
+        self.busy = true;
+        self.error = None;
+        cx.notify();
+        let mounted = crate::ask::on_thread("smb-mount", move || mount(&address));
+        cx.spawn(async move |this, cx| {
+            let result = mounted.await;
+            let _ = this.update(cx, |this, cx| {
+                if this.leaving {
+                    return;
+                }
+                this.busy = false;
+                match result {
+                    Some(Ok(Some(folder))) => cx.emit(NetDialogEvent::Mounted {
+                        folder,
+                        save,
+                        new_tab,
+                    }),
+                    Some(Ok(None)) => this.cancel(cx),
+                    Some(Err(error)) => this.error = Some(error.to_string().into()),
+                    None => this.error = Some(t!("net.failed").into_owned().into()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     fn submit(&mut self, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
         if self.is_remote() {
             self.submit_remote(cx);
+            return;
+        }
+        #[cfg(target_os = "macos")]
+        if system_smb(self.shell.as_ref()) {
+            self.submit_mount(cx);
             return;
         }
         let Some(share) = self.target(cx) else {
@@ -854,6 +936,12 @@ impl NetDialog {
     /// Title, intro line and OK button text.
     fn texts(&self) -> (String, String, String) {
         match &self.kind {
+            #[cfg(target_os = "macos")]
+            NetDialogKind::Mount { address, .. } => (
+                address.label(),
+                t!("net.smb_intro").into_owned(),
+                t!("net.map_ok").into_owned(),
+            ),
             NetDialogKind::Login { share } => (
                 t!("net.login_title").into_owned(),
                 t!("net.login_intro", name = share.display()).into_owned(),
@@ -879,7 +967,12 @@ impl NetDialog {
             ),
             NetDialogKind::Map { .. } => (
                 t!("net.add_title").into_owned(),
-                t!("net.map_intro").into_owned(),
+                if system_smb(self.shell.as_ref()) {
+                    t!("net.smb_intro")
+                } else {
+                    t!("net.map_intro")
+                }
+                .into_owned(),
                 t!("net.map_ok").into_owned(),
             ),
         }
@@ -903,6 +996,9 @@ impl NetDialog {
                     (
                         protocol,
                         match protocol {
+                            Protocol::Smb if system_smb(self.shell.as_ref()) => {
+                                "SMB / Windows".into()
+                            }
                             Protocol::Smb => t!("net.proto_smb"),
                             Protocol::Sftp => t!("net.proto_sftp"),
                             Protocol::WebDav => t!("net.proto_dav"),
@@ -1163,6 +1259,19 @@ impl NetDialog {
 
     fn render_smb_fields(&self, window: &Window, cx: &mut Context<Self>) -> gpui::Div {
         let is_map = matches!(self.kind, NetDialogKind::Map { .. });
+        if system_smb(self.shell.as_ref()) {
+            return div()
+                .flex()
+                .flex_col()
+                .gap(theme::s_12())
+                .when(is_map, |d| {
+                    d.child(label(t!("net.folder").into_owned())).child(field(
+                        &self.folder,
+                        window,
+                        cx,
+                    ))
+                });
+        }
         div()
             .flex()
             .flex_col()
@@ -1430,6 +1539,7 @@ impl Render for NetDialog {
         let (title, intro, ok) = self.texts();
         let is_map = matches!(self.kind, NetDialogKind::Map { .. });
         let remote = self.is_remote();
+        let native = !remote && system_smb(self.shell.as_ref());
         let (ok, ok_danger) = match &self.pending_key {
             Some(p) if p.changed => (t!("net.key_replace").into_owned(), true),
             Some(_) => (t!("net.key_trust").into_owned(), false),
@@ -1456,7 +1566,7 @@ impl Render for NetDialog {
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.submit(cx))),
         )
         .danger(ok_danger)
-        .when(is_map && !remote, |d| {
+        .when(is_map && !remote && !native, |d| {
             d.child(
                 Link::new("net-system-dialog", t!("net.use_system").into_owned())
                     .key_stop()
@@ -1486,7 +1596,7 @@ impl Render for NetDialog {
             .when(crate::a11y::active(), |d| {
                 d.child(crate::a11y::end_label_scope())
             })
-            .child(
+            .when(!native, |d| d.child(
                 Checkbox::new(
                     "net-remember",
                     t!("net.remember").into_owned(),
@@ -1499,7 +1609,7 @@ impl Render for NetDialog {
                         cx.notify();
                     });
                 }),
-            )
+            ))
             .children(self.render_host_key())
             .children(self.render_insecure())
             .children(self.render_redirect())

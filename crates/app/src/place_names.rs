@@ -143,15 +143,38 @@ pub(crate) fn opened_shares(
 pub(crate) fn network_locations(store: &SettingsStore, places: &[Place]) -> Vec<(PathBuf, String)> {
     let names = &store.settings.place_names;
     let mut out = opened_shares(names, &store.state.get().net_places, places);
-    out.extend(store.settings.remote_places.iter().map(|p| {
-        let label = shown_name(names, &p.url).unwrap_or_else(|| remote_label(&p.url));
-        (p.url.clone(), label)
-    }));
+    out.extend(
+        store
+            .settings
+            .remote_places
+            .iter()
+            .filter(|p| {
+                #[cfg(target_os = "macos")]
+                if let Some(address) = p
+                    .url
+                    .to_str()
+                    .and_then(crate::platform::smb::Address::parse)
+                {
+                    return !crate::platform::smb::listed(&address)
+                        .is_some_and(|root| places.iter().any(|place| place.path == root));
+                }
+                let _ = p;
+                true
+            })
+            .map(|p| {
+                let label = shown_name(names, &p.url).unwrap_or_else(|| remote_label(&p.url));
+                (p.url.clone(), label)
+            }),
+    );
     out
 }
 
 /// A saved remote location's default name: the folder and its server, or just the server.
 pub(crate) fn remote_label(url: &Path) -> String {
+    #[cfg(target_os = "macos")]
+    if let Some(address) = url.to_str().and_then(crate::platform::smb::Address::parse) {
+        return address.label();
+    }
     let Some(url) = arke_core::remote::RemoteUrl::from_path(url) else {
         return url.display().to_string();
     };

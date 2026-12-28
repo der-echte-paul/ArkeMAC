@@ -133,6 +133,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        #[cfg(target_os = "macos")]
+        if self.open_smb(&path, Some(activate), window, cx) {
+            return;
+        }
         if Self::one_tab_per_folder(cx)
             && let Some((tab, pane)) = self.tab_showing(&path, self.slot_at(at).right, cx)
         {
@@ -1073,6 +1077,10 @@ impl Workspace {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        #[cfg(target_os = "macos")]
+        if self.open_smb(&path, None, window, cx) {
+            return;
+        }
         // A pinned tab keeps what it shows, a page over it included: another folder opens beside it.
         if self.active_pinned_elsewhere(&path, cx) {
             self.open_child_tab(self.active, path, true, window, cx);

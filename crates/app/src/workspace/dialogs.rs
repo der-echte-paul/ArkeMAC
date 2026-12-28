@@ -100,6 +100,30 @@ struct NetDialogSlot {
 }
 
 impl Workspace {
+    /// A typed address or a disconnected sidebar location. Mount before opening
+    /// a tab so a cancelled login never leaves behind a tab for a fictitious path.
+    #[cfg(target_os = "macos")]
+    pub(super) fn open_smb(
+        &mut self,
+        path: &std::path::Path,
+        new_tab: Option<bool>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if self.services.shell.smb_mounter().is_none() {
+            return false;
+        }
+        let Some(address) = path
+            .to_str()
+            .filter(|s| arke_core::net::is_smb_address(s))
+            .and_then(crate::platform::smb::Address::parse)
+        else {
+            return false;
+        };
+        self.open_net_dialog(NetDialogKind::Mount { address, new_tab }, None, window, cx);
+        true
+    }
+
     /// Opens Arke's network login/connect dialog.
     pub(crate) fn open_net_dialog(
         &mut self,
@@ -110,7 +134,13 @@ impl Workspace {
     ) {
         let shell = Arc::clone(&self.services.shell);
         let remotes = Arc::clone(&self.services.remotes);
+        #[cfg(target_os = "macos")]
+        let mount = matches!(kind, NetDialogKind::Mount { .. });
         let dialog = cx.new(|cx| NetDialog::new(kind, shell, remotes, window, cx));
+        #[cfg(target_os = "macos")]
+        if mount {
+            dialog.update(cx, NetDialog::submit_mount);
+        }
         let events = cx.subscribe_in(&dialog, window, Self::on_net_dialog);
         self.dialogs.net = Some(NetDialogSlot {
             dialog,
@@ -285,6 +315,33 @@ impl Workspace {
                 );
             }
             NetDialogEvent::UseSystemDialog => self.system_drive_dialog(true, window, cx),
+            #[cfg(target_os = "macos")]
+            NetDialogEvent::Mounted {
+                folder,
+                save,
+                new_tab,
+            } => {
+                if let Some(url) = save {
+                    SettingsStore::global(cx).update(cx, |s, cx| {
+                        s.update(
+                            |st| {
+                                st.save_remote_place(crate::settings::RemotePlace {
+                                    url: url.clone(),
+                                    key_file: None,
+                                    other: Default::default(),
+                                })
+                            },
+                            cx,
+                        );
+                    });
+                }
+                self.reload_all_places(cx);
+                if let Some(activate) = new_tab {
+                    self.open_folder_tab(folder.clone(), self.end_of_tabs(), *activate, window, cx);
+                } else {
+                    self.navigate_active(folder.clone(), window, cx);
+                }
+            }
             NetDialogEvent::Connected { not_remembered } => {
                 // Reload the sidebar drives and reopen the path in the tab that asked to log in.
                 self.reload_all_places(cx);

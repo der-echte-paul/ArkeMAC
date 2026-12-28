@@ -168,6 +168,17 @@ impl Explorer {
             cx.notify();
             return;
         }
+        // Keep URL escaping distinct from literal percent signs in UNC names.
+        #[cfg(target_os = "macos")]
+        if self.services.shell.smb_mounter().is_some() && arke_core::net::is_smb_address(&text) {
+            if crate::platform::smb::Address::parse(&text).is_some() {
+                cx.emit(super::ExplorerEvent::NetLogin(PathBuf::from(text)));
+            } else {
+                self.error = Some(t!("net.need_smb").into_owned());
+                cx.notify();
+            }
+            return;
+        }
         // Where shares are folders the system mounts (Linux), the address opens in its share's
         // folder, or asks to sign in, which mounts it (#2214).
         if arke_core::net::is_smb_address(&text) && self.services.shell.mounts_smb() {

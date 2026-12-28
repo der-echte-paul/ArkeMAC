@@ -740,6 +740,19 @@ impl Workspace {
         let settings = &store.read(cx).settings;
         // The Network list (the session's), copied once as the menu opens.
         let shares = store.read(cx).state.get().net_places.clone();
+        #[cfg(target_os = "macos")]
+        if path.to_str().is_some_and(|s| s.starts_with("smb://")) {
+            return vec![
+                row(
+                    t!("sidebar.open_in_new_tab"),
+                    SidebarAction::OpenInNewTab(place.clone()),
+                ),
+                row(
+                    t!("sidebar.forget_share"),
+                    SidebarAction::ForgetRemote(place),
+                ),
+            ];
+        }
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
         if favorite && settings.is_favorite_file(path) {
             return file_menu(path, Some(at), settings);
@@ -834,6 +847,22 @@ impl Workspace {
                 items.push(row(
                     t!("sidebar.disconnect_drive"),
                     SidebarAction::DisconnectDrive(place.clone()),
+                ));
+            }
+            #[cfg(target_os = "macos")]
+            if mapped
+                && let Some(saved) = settings.remote_places.iter().find(|p| {
+                    p.url
+                        .to_str()
+                        .and_then(crate::platform::smb::Address::parse)
+                        .and_then(|a| crate::platform::smb::listed(&a))
+                        .as_deref()
+                        == Some(path)
+                })
+            {
+                items.push(row(
+                    t!("sidebar.forget_share"),
+                    SidebarAction::ForgetRemote(saved.url.clone()),
                 ));
             }
             if drive && view.services.shell.is_ejectable(path) {

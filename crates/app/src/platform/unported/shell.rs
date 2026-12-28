@@ -21,6 +21,11 @@ pub(crate) struct SystemShell;
 
 impl Shell for SystemShell {
     #[cfg(target_os = "macos")]
+    fn connects_smb(&self) -> bool {
+        true
+    }
+
+    #[cfg(target_os = "macos")]
     fn smb_mounter(&self) -> Option<macos::smb::Mounter> {
         Some(macos::smb::connect)
     }

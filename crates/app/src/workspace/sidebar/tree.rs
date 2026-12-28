@@ -648,6 +648,8 @@ impl Sidebar {
         // so users do not expand a folder only to find it empty.
         let leaf =
             matches!(&children, Some(Some(list)) if list.is_empty()) || self.tree.is_leaf(path);
+        #[cfg(target_os = "macos")]
+        let leaf = leaf || path.to_str().is_some_and(|s| s.starts_with("smb://"));
         // An expanded folder can draw hundreds of rows on every frame: the row's handlers share
         // one copy of its path, and copy it again only when they fire.
         let shared: Rc<Path> = Rc::from(path);
