@@ -14,6 +14,7 @@ use super::{
     MenuConfirm, MenuDismiss, MenuDown, MenuEnd, MenuEntry, MenuHome, MenuLeft, MenuRight, MenuUp,
 };
 use crate::explorer::Explorer;
+use crate::keynav::step_around;
 
 /// Hover delay before a submenu opens or switches, so moving diagonally into a submenu doesn't
 /// close it. The sort flyout's submenus wait as long (`explorer/sortopts.rs`).
@@ -91,7 +92,26 @@ impl Explorer {
             return false;
         };
         let typing = self.menu_tags_typing(window, cx);
-        (typing || menu.focus.is_focused(window)) && !menu_uses(key, typing)
+        if !(typing || menu.focus.is_focused(window)) || menu_uses(key, typing) {
+            return false;
+        }
+        // On macOS the menu handles Properties itself. Check the current binding
+        // so reassigning Command-I never lets another shortcut through.
+        #[cfg(target_os = "macos")]
+        if !typing {
+            let (bindings, _) = cx
+                .key_bindings()
+                .borrow()
+                .bindings_for_input(std::slice::from_ref(key), &window.context_stack());
+            if bindings.first().is_some_and(|binding| {
+                binding
+                    .action()
+                    .partial_eq(&crate::explorer::ShowProperties)
+            }) {
+                return false;
+            }
+        }
+        true
     }
 
     /// Up and Down: the next row that can be picked, round the ends.
@@ -135,8 +155,7 @@ impl Explorer {
             (false, Some(0), false) if on_top => icons
                 .map(|(ix, ax)| (ix, Some(ax)))
                 .or_else(|| rows.last().map(|&ix| (ix, None))),
-            (false, Some(p), true) => Some((rows[(p + 1) % rows.len()], None)),
-            (false, Some(p), false) => Some((rows[(p + rows.len() - 1) % rows.len()], None)),
+            (false, Some(p), _) => Some((rows[step_around(Some(p), rows.len(), forward)], None)),
             (false, None, true) => rows.first().map(|&ix| (ix, None)),
             (false, None, false) => rows.last().map(|&ix| (ix, None)),
         }

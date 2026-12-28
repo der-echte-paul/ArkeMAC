@@ -130,7 +130,7 @@ impl Session {
         title: &str,
     ) -> Result<(), ShellError> {
         let prompt = if self.count > 1 {
-            let count = rust_i18n::t!("sel.count", count = self.count);
+            let count = t!("sel.count", count = self.count);
             format!("Arke — {count}\n{title}")
         } else {
             format!("Arke — {title}")
@@ -170,15 +170,9 @@ impl Session {
         moving: bool,
     ) -> Result<(), ShellError> {
         let (verb, title) = if moving {
-            (
-                "move",
-                rust_i18n::t!("elevate.title_move", place = target.display()),
-            )
+            ("move", t!("elevate.title_move", place = target.display()))
         } else {
-            (
-                "copy",
-                rust_i18n::t!("elevate.title_copy", place = target.display()),
-            )
+            ("copy", t!("elevate.title_copy", place = target.display()))
         };
         self.request(
             source,
@@ -196,10 +190,10 @@ impl Session {
         let parent = target.parent().ok_or_else(invalid)?;
         let title = if folder {
             std::fs::create_dir(&item)?;
-            rust_i18n::t!("elevate.title_new_folder", place = parent.display())
+            t!("elevate.title_new_folder", place = parent.display())
         } else {
             std::fs::File::create_new(&item)?;
-            rust_i18n::t!("elevate.title_new_file", place = parent.display())
+            t!("elevate.title_new_file", place = parent.display())
         };
         self.request(
             &item,

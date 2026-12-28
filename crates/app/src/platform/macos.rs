@@ -2,8 +2,6 @@
 use std::path::Path;
 use std::process::Command;
 
-use rust_i18n::t;
-
 use crate::shell::{KnownFolder, Place, PlaceKind, ShellError};
 
 pub(super) fn places(home: &Path) -> Vec<Place> {

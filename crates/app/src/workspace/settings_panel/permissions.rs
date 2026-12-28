@@ -5,7 +5,6 @@ use super::{
 };
 use crate::{assets::Icon, components::Button, platform::permissions};
 use gpui::{AnyElement, Context, prelude::*};
-use rust_i18n::t;
 use std::io::ErrorKind;
 
 const FOLDERS: [(&str, &str, &str); 6] = [

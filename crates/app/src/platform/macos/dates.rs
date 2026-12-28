@@ -85,7 +85,7 @@ mod tests {
         let now = UNIX_EPOCH + Duration::from_secs(1_800_000_000);
         let today = short(now, now).unwrap();
         let clock = regional(seconds(now).unwrap(), Some(RegionalPart::Time)).unwrap();
-        assert_eq!(today, rust_i18n::t!("time.today", time = clock));
+        assert_eq!(today, t!("time.today", time = clock));
         assert_ne!(today, full(now).unwrap());
         assert_ne!(short(now, now + Duration::from_secs(86400)).unwrap(), today);
         assert_eq!(seconds(UNIX_EPOCH - Duration::from_millis(1)), Some(-1));

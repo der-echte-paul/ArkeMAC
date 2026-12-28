@@ -379,8 +379,7 @@ impl GlobalSearch {
         let cache = self.cache.clone();
         let searches = Arc::clone(&self.searches);
         let (changed_tx, changed_rx) = flume::unbounded::<()>();
-        let (service_tx, service_rx) = flume::bounded::<(Arc<IndexSet>, bool, Option<String>)>(1);
-        crate::explorer::spawn_thread("index-roots", move || {
+        let started = crate::ask::on_thread("index-roots", move || {
             // The background service only applies to real drives, not the fake ones in tests.
             let installed = matches!(roots, Roots::LocalDrives)
                 && crate::platform::sys::search_service_installed();
@@ -421,11 +420,11 @@ impl GlobalSearch {
             let service = IndexSet::start(fs, options, move || {
                 let _ = changed_tx.send(());
             });
-            // Receiver already gone (turned off again): the service drops here and stops.
-            let _ = service_tx.send((Arc::new(service), installed, outdated));
+            // Nobody waiting any more (turned off again): the service is dropped and stops.
+            (Arc::new(service), installed, outdated)
         });
         self.worker = Some(cx.spawn(async move |this, cx| {
-            let Ok((service, installed, outdated)) = service_rx.recv_async().await else {
+            let Some((service, installed, outdated)) = started.await else {
                 return;
             };
             let stored = this.update(cx, |this, cx| {
@@ -516,9 +515,8 @@ impl GlobalSearch {
             .map(std::path::Path::to_path_buf);
         let searches = Arc::clone(&self.searches);
         let (changed_tx, changed_rx) = flume::unbounded::<()>();
-        let (service_tx, service_rx) = flume::bounded::<(Arc<IndexService>, bool)>(1);
         let key = root.clone();
-        crate::explorer::spawn_thread("index-net", move || {
+        let started = crate::ask::on_thread("index-net", move || {
             let online = awake && (!real || reachable(&root));
             log::info!(
                 "global search: network location {} ({})",
@@ -566,11 +564,11 @@ impl GlobalSearch {
             let service = IndexService::start(fs, options, move || {
                 let _ = changed_tx.send(());
             });
-            let _ = service_tx.send((Arc::new(service), awake && !online));
+            (Arc::new(service), awake && !online)
         });
         let slot = key.clone();
         let worker = cx.spawn(async move |this, cx| {
-            let Ok((service, offline)) = service_rx.recv_async().await else {
+            let Some((service, offline)) = started.await else {
                 return;
             };
             let key2 = key.clone();
@@ -641,12 +639,14 @@ impl GlobalSearch {
         if offline.is_empty() {
             return;
         }
-        let (tx, rx) = flume::bounded::<Vec<PathBuf>>(1);
-        crate::explorer::spawn_thread("index-net-recheck", move || {
-            let _ = tx.send(offline.into_iter().filter(|r| reachable(r)).collect());
+        let back = crate::ask::on_thread("index-net-recheck", move || {
+            offline
+                .into_iter()
+                .filter(|r| reachable(r))
+                .collect::<Vec<_>>()
         });
         cx.spawn(async move |this, cx| {
-            let Ok(back) = rx.recv_async().await else {
+            let Some(back) = back.await else {
                 return;
             };
             let _ = this.update(cx, |this, cx| {
@@ -709,15 +709,12 @@ impl GlobalSearch {
         // this one stops scanning instead of finishing for nobody.
         let cancel = Arc::new(AtomicBool::new(false));
         // Its own thread rather than the executor's pool: reading visited items from disk blocks.
-        let (tx, rx) = flume::bounded(1);
         let flag = Arc::clone(&cancel);
-        crate::explorer::spawn_thread("global-search", move || {
+        let found = crate::ask::on_thread("global-search", move || {
             let Some(service) = service else {
-                let result = system::search(&query, limit, &flag, &rank_signals(history));
-                let _ = tx.send(result.map_err(|_| ()));
-                return;
+                return system::search(&query, limit, &flag, &rank_signals(history)).ok();
             };
-            if let Some(found) = query_indexes(
+            query_indexes(
                 &Indexes {
                     local: &service,
                     net: &net,
@@ -728,14 +725,12 @@ impl GlobalSearch {
                 similar,
                 best,
                 flag.as_ref(),
-            ) {
-                let _ = tx.send(Ok(found));
-            }
+            )
         });
         let guard = CancelOnDrop(cancel);
         Some(cx.background_executor().spawn(async move {
             let _cancel_on_drop = guard;
-            rx.recv_async().await.unwrap_or(Err(()))
+            found.await.flatten().ok_or(())
         }))
     }
 
@@ -754,18 +749,16 @@ impl GlobalSearch {
         };
         self.service_busy = true;
         cx.notify();
-        let (tx, rx) = flume::bounded::<bool>(1);
-        crate::explorer::spawn_thread("index-service-setup", move || {
+        let set_up = crate::ask::on_thread("index-service-setup", move || {
             let args = if install {
                 let Some(user) = crate::platform::sys::search_service_user() else {
-                    let _ = tx.send(false);
-                    return;
+                    return false;
                 };
                 format!("--indexd install --user {user}")
             } else {
                 "--indexd uninstall".to_string()
             };
-            let ok = match crate::platform::sys::run_elevated(&exe, &args) {
+            match crate::platform::sys::run_elevated(&exe, &args) {
                 Ok(0) => true,
                 Ok(code) => {
                     log::warn!(
@@ -782,11 +775,10 @@ impl GlobalSearch {
                     );
                     false
                 }
-            };
-            let _ = tx.send(ok);
+            }
         });
         cx.spawn(async move |this, cx| {
-            let ok = rx.recv_async().await.unwrap_or(false);
+            let ok = set_up.await.unwrap_or(false);
             let _ = this.update(cx, |this, cx| {
                 this.service_busy = false;
                 if ok && this.indexing {

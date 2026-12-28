@@ -3,7 +3,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gpui::{AnyElement, Context, PathPromptOptions, div, prelude::*};
-use rust_i18n::t;
 
 use super::{
     Page, SettingsPanel,

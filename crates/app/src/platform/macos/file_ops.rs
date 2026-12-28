@@ -64,7 +64,7 @@ fn transfer(
     if fs::symlink_metadata(source)?.is_dir() {
         let parent = target.parent().ok_or_else(invalid)?.canonicalize()?;
         if parent.starts_with(source.canonicalize()?) {
-            return Err(io::Error::other(rust_i18n::t!("fail.into_itself").into_owned()).into());
+            return Err(io::Error::other(t!("fail.into_itself").into_owned()).into());
         }
     }
     let status = if moving {
