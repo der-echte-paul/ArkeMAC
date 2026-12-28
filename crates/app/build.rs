@@ -322,8 +322,10 @@ fn main() {
         println!("cargo:rerun-if-changed={source}");
         let access = "src/platform/macos/access.m";
         println!("cargo:rerun-if-changed={access}");
+        let smb = "src/platform/macos/smb.m";
+        println!("cargo:rerun-if-changed={smb}");
         let mut native = cc::Build::new();
-        native.file(source).file(access).flag("-fobjc-arc");
+        native.file(source).file(access).file(smb).flag("-fobjc-arc");
         println!("cargo:rerun-if-env-changed=ARKE_SPARKLE_DIR");
         if let Ok(dir) = std::env::var("ARKE_SPARKLE_DIR") {
             let sparkle = "src/platform/macos/sparkle.m";
@@ -335,7 +337,7 @@ fn main() {
             println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
         }
         native.compile("arke_macos");
-        for framework in ["AppKit", "Quartz", "UniformTypeIdentifiers"] {
+        for framework in ["AppKit", "Quartz", "UniformTypeIdentifiers", "NetFS"] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }

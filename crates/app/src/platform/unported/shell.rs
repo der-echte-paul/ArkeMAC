@@ -21,6 +21,21 @@ pub(crate) struct SystemShell;
 
 impl Shell for SystemShell {
     #[cfg(target_os = "macos")]
+    fn smb_mounter(&self) -> Option<macos::smb::Mounter> {
+        Some(macos::smb::connect)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
+        Some(macos::smb::drives())
+    }
+
+    #[cfg(target_os = "macos")]
+    fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
+        macos::smb::disconnect(drive)
+    }
+
+    #[cfg(target_os = "macos")]
     fn cloud_scan(&self, dir: &Path, _: &[Arc<str>]) -> crate::shell::CloudScan {
         crate::shell::CloudScan {
             sync_root: macos::cloud::is_cloud(dir),

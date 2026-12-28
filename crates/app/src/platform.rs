@@ -53,7 +53,7 @@ pub(crate) use macos::sparkle;
 pub(crate) use macos::{
     defer_probe,
     native::{folder_access, preview as native_preview},
-    permissions,
+    permissions, smb,
 };
 #[cfg(not(windows))]
 #[cfg_attr(

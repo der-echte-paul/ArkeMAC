@@ -2627,6 +2627,10 @@ impl Shell for RemoteShell {
     fn net_connect(&self, request: &NetConnect) -> Result<Option<u32>, ShellError> {
         self.inner.net_connect(request)
     }
+    #[cfg(target_os = "macos")]
+    fn smb_mounter(&self) -> Option<crate::platform::smb::Mounter> {
+        self.inner.smb_mounter()
+    }
     fn mounts_smb(&self) -> bool {
         self.inner.mounts_smb()
     }

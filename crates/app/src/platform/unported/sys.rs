@@ -920,8 +920,12 @@ pub(crate) fn raw_command_line() -> String {
 
 // ─── Drives coming and going, the jump list, file types
 
-/// Drives and devices coming and going: not watched here, so the channel is closed at once.
-#[cfg(not(target_os = "linux"))] // Ported: `linux/sys.rs`.
+#[cfg(target_os = "macos")]
+pub(crate) fn watch_drives() -> flume::Receiver<DriveEvent> {
+    crate::platform::smb::watch()
+}
+
+#[cfg(not(any(target_os = "linux", target_os = "macos")))]
 pub(crate) fn watch_drives() -> flume::Receiver<DriveEvent> {
     flume::unbounded::<DriveEvent>().1
 }

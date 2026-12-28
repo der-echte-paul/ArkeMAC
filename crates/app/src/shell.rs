@@ -2259,6 +2259,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = request;
         Err(ShellError::Unsupported)
     }
+    /// Native SMB sign-in that returns the actual mounted folder.
+    #[cfg(target_os = "macos")]
+    fn smb_mounter(&self) -> Option<crate::platform::smb::Mounter> {
+        None
+    }
     /// Whether [`Self::net_connect`] works here: "Add network location" offers a shared folder
     /// (SMB) only then, and `smb://` or `\\server\share` typed in the path bar says so when it
     /// doesn't. Windows connects to them itself, Linux through gvfs when `gio` is there; a share
