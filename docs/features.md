@@ -344,12 +344,15 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   (`ftp://user:password@host`) signs in with it for the session, as File Explorer does, without
   the password showing anywhere. Mapped drives and network places can get names of their own,
   kept in Arke only.
-- On macOS, choose **Network › + › SMB / Windows** and enter `smb://server/share` or
+- On macOS, choose **Network › + › SMB** and enter `smb://server/share` or
   `\\server\share`. macOS mounts the volume and handles sign-in, including Keychain. Arke saves
   the share address after a successful connection. The path bar also accepts a subfolder such
   as `smb://server/share/Projects` and opens it without adding a permanent location.
   Network lists SMB volumes mounted in Finder too. Disconnect a volume from its context menu,
   then click a saved share to reconnect. Removing the saved address leaves Keychain unchanged.
+- For SFTP, WebDAV and FTP on macOS, select **Save credentials in Keychain** to remember a
+  password or SSH key passphrase after a successful sign-in. Arke removes these credentials
+  when you remove the last saved location for the same protocol, account, server and port.
 - A shared folder can be added as a network location without a drive letter (choose None in "Add
   network location"): it is kept as one of Windows' own network locations, listed under Network as
   "share on server", signed in with Windows' stored credentials, and still there after a restart.

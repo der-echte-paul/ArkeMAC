@@ -232,8 +232,16 @@ impl NetDialog {
         let host = cx.new(|cx| TextInput::new(t!("net.host_hint").to_string(), cx).key_stop());
         let port = cx.new(|cx| TextInput::new("22", cx).key_stop());
         let path = cx.new(|cx| TextInput::new("/", cx).key_stop());
-        let key_file = cx.new(|cx| TextInput::new(r"C:\Users\me\.ssh\id_ed25519", cx).key_stop());
-        let user = cx.new(|cx| TextInput::new(t!("net.user_hint").to_string(), cx).key_stop());
+        let (key_hint, user_hint) = if cfg!(target_os = "macos") {
+            ("/Users/name/.ssh/id_ed25519", String::new())
+        } else {
+            (
+                r"C:\Users\me\.ssh\id_ed25519",
+                t!("net.user_hint").into_owned(),
+            )
+        };
+        let key_file = cx.new(|cx| TextInput::new(key_hint, cx).key_stop());
+        let user = cx.new(|cx| TextInput::new(user_hint, cx).key_stop());
         let password = cx.new(|cx| {
             let mut input = TextInput::new("", cx).key_stop();
             input.set_masked(true, cx);
@@ -1001,9 +1009,7 @@ impl NetDialog {
                     (
                         protocol,
                         match protocol {
-                            Protocol::Smb if system_smb(self.shell.as_ref()) => {
-                                "SMB / Windows".into()
-                            }
+                            Protocol::Smb if system_smb(self.shell.as_ref()) => "SMB".into(),
                             Protocol::Smb => t!("net.proto_smb"),
                             Protocol::Sftp => t!("net.proto_sftp"),
                             Protocol::WebDav => t!("net.proto_dav"),

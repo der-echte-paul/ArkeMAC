@@ -719,6 +719,13 @@ fn smb_is_not_offered_where_the_shell_cannot_connect_to_it(cx: &mut TestAppConte
     let screen = Screen::read(cx);
     assert!(in_dialog(&screen, &t!("net.proto_smb")).is_none());
     assert!(in_dialog(&screen, &t!("net.proto_sftp")).is_some());
+    #[cfg(target_os = "macos")]
+    for protocol in ["net.proto_dav", "net.proto_ftp", "net.proto_sftp"] {
+        press(cx, &t!(protocol));
+        let remote = Screen::read(cx);
+        assert!(in_dialog(&remote, &t!("net.remember_mac")).is_some());
+        assert!(in_dialog(&remote, &t!("net.remember")).is_none());
+    }
     // Started on the first one that works: its host field is there, not the share's.
     assert!(field_text(cx, &t!("net.host")).is_some());
     assert!(field_text(cx, &t!("net.folder")).is_none());
@@ -777,10 +784,11 @@ fn mac_smb_saves_only_added_shares_and_opens_system_mounts(cx: &mut TestAppConte
     });
     cx.run_until_parked();
     let screen = Screen::read(cx);
-    assert!(in_dialog(&screen, "SMB / Windows").is_some());
+    assert!(in_dialog(&screen, "SMB").is_some());
     for name in [
         t!("net.letter"),
         t!("net.password"),
+        t!("net.remember_mac"),
         t!("net.remember"),
         t!("net.use_system"),
     ] {
