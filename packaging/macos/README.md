@@ -40,69 +40,93 @@ downloads signed updates and normally installs them on quit. Use **Arke → Chec
 for Updates…** to check immediately or **Settings → About → Updates** to change
 automatic updates. macOS can still ask for authorization.
 
-Each installation follows the channel and architecture built into its HTTPS URL.
-For example, the nightly arm64 app requests
-`https://updates.example.com/arke/nightly/arm64/appcast.xml`. The signed XML
-identifies the newer build and links to its signed DMG. Neither request uses
-GitLab credentials. Use an HTTPS server reachable from the Macs, including
-over a VPN if appropriate. Allow the feed to revalidate and serve both files
-unchanged. Keep previous images available for in-flight downloads.
+### GitLab setup
 
-### One-time setup
+GitLab hosts both the feed and the DMGs in the project's Generic Package
+Registry. The Mac needs HTTPS access to GitLab and any redirected object
+storage URLs. The source repository can stay private.
 
-Fetch the checksum-pinned [Sparkle SDK](https://sparkle-project.org/documentation/)
-and create a dedicated signing key on a trusted Mac. Back up the key securely.
-Use the same key for subsequent releases.
+1. In **Settings → General → Visibility, project features, permissions**,
+   enable **Package registry** and, for private/internal projects,
+   [**Allow anyone to pull from package registry**](https://docs.gitlab.com/user/packages/package_registry/#allow-anyone-to-pull-from-package-registry).
+   This exposes **all packages in this project** to anonymous downloads.
+   If the setting is unavailable, check the instance policy with your admin.
+2. Allow repeated uploads of `appcast.xml` to the same package version.
+   [Generic duplicates](https://docs.gitlab.com/user/packages/generic_packages/#disable-publishing-duplicate-package-names)
+   are allowed by default. If your group restricts them in **Settings →
+   Packages and registries**, allow the feed packages, e.g.
+   `arke-macos-nightly-arm64-feed` and `arke-macos-stable-arm64-feed`.
+3. Protect the default branch for **nightly** builds and the release tags
+   (e.g. `v*`) for **stable** builds. Use a trusted macOS shell runner
+   tagged `macos` with the build tools listed above. The pipeline initiator
+   must be able to publish packages.
+4. Configure the two protected variables below under **Settings → CI/CD →
+   Variables**. Turn off variable expansion. Store the private value as
+   **Masked and hidden** when available.
+
+| Key | Type | Value |
+| --- | --- | --- |
+| `ARKE_SPARKLE_PUBLIC_KEY` | Variable | Base64 public key printed by `generate_keys -p` |
+| `ARKE_SPARKLE_KEY_FILE` | File | Contents of the private key export, a single base64 string |
+
+Use the same signing key for every release. If you have no existing key,
+run the following once on a trusted Mac from the repository root.
+Sparkle stores the key in the login Keychain. Keep a secure backup and
+remove the temporary export after configuring CI.
 
 ```sh
 sdk=$(./packaging/macos/sparkle.sh)
 "$sdk/bin/generate_keys" --account arke
-export ARKE_SPARKLE_PUBLIC_KEY=$("$sdk/bin/generate_keys" --account arke -p)
-export ARKE_SPARKLE_KEY_FILE="$HOME/.arke-sparkle.key"
-(umask 077 && "$sdk/bin/generate_keys" --account arke -x "$ARKE_SPARKLE_KEY_FILE")
+"$sdk/bin/generate_keys" --account arke -p
+(umask 077 && "$sdk/bin/generate_keys" --account arke -x "$HOME/.arke-sparkle.key")
 ```
 
-Set these **protected** CI/CD variables in GitLab. Use a trusted, protected
-macOS shell runner for signing. Keep the private key outside the checkout,
-logs and job artifacts.
+GitLab supplies `CI_API_V4_URL`, `CI_PROJECT_ID`, `CI_PIPELINE_IID` and
+`CI_JOB_TOKEN`. The job uses the token only for uploads. No custom server
+URL, web directory or personal access token is required.
 
-| Variable | Value |
-| --- | --- |
-| `ARKE_UPDATE_BASE_URL` | HTTPS root, e.g. `https://updates.example.com/arke` |
-| `ARKE_SPARKLE_PUBLIC_KEY` | Base64 public key from `generate_keys -p` |
-| `ARKE_SPARKLE_KEY_FILE` | GitLab **File** variable containing the exported private key, or an absolute path on the trusted runner |
-| `ARKE_UPDATE_ROOT` | Optional existing absolute path to the matching web directory mounted writable on the runner |
+### Publication and first installation
 
-With the base URL set, protected default-branch builds publish **nightly**
-and protected tags such as `v0.15.1` publish **stable**. GitLab's project
-pipeline number becomes `CFBundleVersion`, so two builds of the same displayed
-version are distinguishable. Other builds use the ordinary DMG script.
+Run a new pipeline on the protected default branch. For stable releases,
+push a protected tag matching `vX.Y.Z`. Merge request pipelines, other refs
+and projects without either key use the regular DMG build. Configuring
+only one key makes the update job fail.
 
-Without a web root, CI only generates artifacts. Deploy the contents of
-`dist/updates/` under the HTTPS root, preserving paths and uploading DMGs
-before XML. GitLab job artifacts expire and are unsuitable as the feed URL.
-With a web root, the script verifies signatures, rejects older or repeated
-build numbers and switches the feed after copying the image. Only one
-publisher should write a channel at a time. CI uses a resource group for this.
+Each installation follows one channel and CPU architecture. For example,
+a nightly arm64 build with pipeline number 1234 uses these paths below
+`$CI_API_V4_URL/projects/$CI_PROJECT_ID/packages/generic/`:
 
-Sparkle signatures protect the feed and download. The app itself still uses
-ad-hoc signing for local use. For external distribution, arrange Developer ID
-signing and notarization before generating the feed.
+- `arke-macos-nightly-arm64-feed/1.0.0/appcast.xml` is the permanent feed.
+- `arke-macos-nightly-arm64/0.0.1234/Arke-0.15.1-1234-macOS-arm64.dmg`
+  is the versioned download. Sparkle compares the pipeline number stored
+  in `CFBundleVersion` even when the displayed version stays the same.
+
+The job verifies the current feed signature and rejects older or repeated
+build numbers. It uploads the DMG first and downloads it anonymously for a
+byte comparison before publishing the new signed feed. It checks the feed
+the same way. The GitLab resource group serializes publishers. Keep the
+feed and referenced images available when configuring retention policies.
+
+Install the first DMG from **Deploy → Package registry** once, then launch
+Arke from Applications. After a second successful pipeline, choose
+**Arke → Check for Updates…**. To verify the installed build after restart,
+run `plutil -extract CFBundleVersion raw /Applications/Arke.app/Contents/Info.plist`.
+The app itself still uses ad-hoc signing for local use. For external
+distribution, arrange Developer ID signing and notarization before
+generating the feed.
 
 ### Local check
 
-Run `./packaging/macos/test-updates.sh` to test publishing, signature failures
-and rollback protection with a temporary key. For a real DMG, use the exported
-variables above and a separate test URL, leaving `ARKE_UPDATE_ROOT` unset.
+Run `./packaging/macos/test-updates.sh` to test publication with temporary
+keys and a simulated registry. To build a real signed DMG locally, set
+`ARKE_SPARKLE_PUBLIC_KEY` and `ARKE_SPARKLE_KEY_FILE` (path to the exported
+key) and substitute your instance and project ID below. Without
+`--publish` the script only writes files to `dist/updates/`.
 
 ```sh
-ARKE_UPDATE_BASE_URL=https://updates.example.com/test \
+CI_API_V4_URL=https://gitlab.example.com/api/v4 CI_PROJECT_ID=42 \
 ARKE_UPDATE_CHANNEL=nightly ARKE_BUILD_NUMBER=101 ./packaging/macos/update.sh
 ```
-
-Install that build on a test Mac, repeat with build 102 and serve the resulting
-files. Check for updates, quit and verify `CFBundleVersion` in the installed
-app's `Contents/Info.plist`. Never reuse a test key or URL in production.
 
 ## Folder access
 
