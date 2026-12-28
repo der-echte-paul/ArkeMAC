@@ -45,6 +45,12 @@ pub mod tray;
 pub mod types;
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 pub mod unix_time;
+#[cfg(any(target_os = "linux", target_os = "macos"))]
+/// Shared HTTP client and WebDAV transport for Linux and macOS.
+pub mod unix_http {
+    pub mod dav;
+    pub mod http;
+}
 #[cfg(windows)]
 pub mod windows;
 

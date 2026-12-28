@@ -30,6 +30,8 @@ tempfile = { workspace = true, optional = true }
 # Local time on Unix and disk space on Linux.
 [target.'cfg(any(target_os = "linux", target_os = "macos"))'.dependencies]
 libc.workspace = true
+# WebDAV on both platforms and Linux update downloads.
+ureq.workspace = true
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # The descriptions of file types in shared-mime-info's XML (`linux/mime.rs`)
@@ -42,8 +44,6 @@ zbus.workspace = true
 ksni.workspace = true
 # Arke's windows under X11: moving and restoring them, their stacking order (`linux/x11_windows.rs`)
 x11rb.workspace = true
-# HTTP for update checks and WebDAV places (`linux/http.rs`, `linux/dav.rs`)
-ureq.workspace = true
 # The shared thumbnail cache (`linux/thumbnailer.rs`): its files' names, and the CRC of the text
 # chunks written into its PNGs
 md5.workspace = true

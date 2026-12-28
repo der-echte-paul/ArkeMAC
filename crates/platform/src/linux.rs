@@ -5,11 +5,12 @@
 //! Linux's own part of the platform layer: what is ported so far. The app takes the stand-ins of
 //! systems Arke isn't ported to for the rest (`crates/app/src/platform/unported`).
 
+pub use crate::unix_http::{dav, http};
+
 pub mod admin;
 pub mod apps;
 pub mod bookmarks;
 pub mod clipboard;
-pub mod dav;
 pub mod desktop;
 pub mod desktop_entry;
 pub mod disks;
@@ -24,7 +25,6 @@ pub mod file_ops;
 pub mod folder_handler;
 pub mod gettext;
 pub mod gvfs_devices;
-pub mod http;
 pub mod icons;
 pub mod instance;
 pub mod links;

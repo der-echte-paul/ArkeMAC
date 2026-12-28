@@ -1112,3 +1112,46 @@ fn a_change_in_one_pane_reaches_the_other_pane_on_the_same_server_folder(cx: &mu
         names(v) == ["b.txt"]
     });
 }
+
+/// Sign in, recreate the hub with an empty session, then remove the saved location.
+#[cfg(target_os = "macos")]
+#[test]
+#[ignore = "uses a local WebDAV server and temporary macOS Keychain entry"]
+fn mac_webdav_reconnects_with_keychain() {
+    use crate::platform::sys::{SystemSecrets, webdav_transport};
+    use arke_core::remote::RemoteUrl;
+    use arke_remote::creds::{SecretKind, SecretStore};
+    use arke_remote::{Remotes, RemotesConfig};
+
+    let (root, _root) = temp_dir("dav-keychain");
+    let (cache, _cache) = temp_dir("dav-cache");
+    let port = arke_remote::testing_dav::serve_dav(root);
+    let url = RemoteUrl::parse_input(&format!("http://{USER}@127.0.0.1:{port}/")).unwrap();
+    let new_hub = || {
+        Remotes::new(RemotesConfig {
+            known_hosts: None,
+            cache_dir: cache.clone(),
+            secrets: Arc::new(SystemSecrets),
+            transport: webdav_transport().unwrap(),
+            portable: Arc::new(arke_remote::mtp::NoDevices),
+        })
+    };
+    let saved = || SystemSecrets.load(&url, SecretKind::Password);
+    assert!(saved().is_none());
+    let first = new_hub();
+    assert!(first.sign_in(&url, Some("incorrect".into()), true).is_err());
+    assert!(saved().is_none());
+    assert!(
+        !first
+            .sign_in(&url, Some(PASSWORD.into()), true)
+            .unwrap()
+            .save_failed
+    );
+    drop(first);
+    let second = new_hub();
+    let result = second.list(&url);
+    second.forget(&url);
+    assert!(saved().is_none());
+    result.unwrap();
+    assert!(new_hub().list(&url).is_err());
+}
