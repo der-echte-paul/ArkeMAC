@@ -518,7 +518,7 @@ fn page_title(def: &PageDef) -> SharedString {
 }
 
 impl Workspace {
-    pub(super) fn open_settings(
+    pub(crate) fn open_settings(
         &mut self,
         _: &OpenSettings,
         window: &mut Window,

@@ -327,7 +327,11 @@ pub(crate) static COMMANDS: &[Command] = &[
     command!(
         "open_settings",
         WORKSPACE,
-        ["ctrl-,"],
+        [
+            #[cfg(target_os = "macos")]
+            "cmd-,",
+            "ctrl-,"
+        ],
         crate::workspace::OpenSettings
     ),
     command!(
@@ -336,15 +340,15 @@ pub(crate) static COMMANDS: &[Command] = &[
         [],
         crate::workspace::OpenSetupGuide
     ),
-    // The notification area icon's commands, for a PC that hides the icon (#2491). No keys by
-    // default: quitting by a slip closes every window.
+    // The notification area icon's commands, for a PC that hides the icon (#2491).
+    // Only macOS binds Quit by default, as in its application menu.
     command!(
         files "toggle_takeover",
         WORKSPACE,
         [],
         crate::workspace::ToggleTakeover
     ),
-    command!(files "quit", WORKSPACE, [], crate::workspace::Quit),
+    command!(files "quit", WORKSPACE, [#[cfg(target_os = "macos")] "cmd-q"], crate::workspace::Quit),
     command!("edit_layout", WORKSPACE, [], crate::layout::EditLayout),
     // No key by default (#2206): there is no convention for screen reader commands, and Arke's
     // defaults stay off the keys screen readers use; it is in the palette and can be given one in

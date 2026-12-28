@@ -1236,3 +1236,44 @@ fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppConte
         "Enter closes the list"
     );
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_menu_and_command_comma_share_the_settings_tab(cx: &mut TestAppContext) {
+    use crate::settings::SettingsStore;
+    use gpui::OwnedMenuItem;
+
+    let fs = FakeFs::new();
+    fs.insert_many("/test", 1);
+    let services = Services {
+        fs,
+        shell: Arc::new(FakeShell::default()),
+        remotes: crate::remote_shell::test_remotes(),
+    };
+    let (ws, cx) = setup_workspace_services(cx, services.clone(), PathBuf::from("/test"));
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded("/test"));
+    let action = cx.update(|_, cx| {
+        crate::mac_menu::init(&SettingsStore::global(cx), &services, cx);
+        let menus = cx.get_menus().unwrap();
+        let OwnedMenuItem::Action { name, action, .. } = &menus[0].items[0] else {
+            panic!("missing Settings menu item");
+        };
+        assert_eq!(name, "Settings…");
+        assert!(action.partial_eq(&crate::workspace::OpenSettings));
+        action.boxed_clone()
+    });
+    cx.update(|window, cx| window.dispatch_action(action, cx));
+    cx.run_until_parked();
+    let panel = ws.read_with(cx, |ws, _| ws.settings_panel_for_test().unwrap());
+    assert_eq!(shown_page(cx).as_deref(), Some("Settings"));
+    ws.update_in(cx, |ws, window, cx| ws.activate(0, window, cx));
+    cx.simulate_keystrokes("cmd-,");
+    cx.run_until_parked();
+    assert_eq!(shown_page(cx).as_deref(), Some("Settings"));
+    assert_eq!(tab_names(cx).len(), 2);
+    assert_eq!(
+        ws.read_with(cx, |ws, _| ws.settings_panel_for_test()),
+        Some(panel)
+    );
+}

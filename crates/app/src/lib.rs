@@ -127,6 +127,8 @@ mod layout;
 mod legacy_tools;
 mod localized;
 mod low_memory;
+#[cfg(target_os = "macos")]
+mod mac_menu;
 mod media;
 mod media_budget;
 mod menu_entries;
@@ -739,8 +741,8 @@ fn app_main(mut args: Args) {
         }
         if bench.is_none() {
             // Sparkle replaces the whole signed bundle. Never stage a binary swap inside it.
-            #[cfg(arke_sparkle)]
-            platform::sparkle::start();
+            #[cfg(target_os = "macos")]
+            mac_menu::init(&store, &services, cx);
             if !cfg!(arke_sparkle) {
                 schedule_binary_updates(cx);
             }

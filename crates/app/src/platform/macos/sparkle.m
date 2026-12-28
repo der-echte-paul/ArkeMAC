@@ -5,26 +5,19 @@
 
 static SPUStandardUpdaterController *controller;
 
-void arke_sparkle_start(bool german) {
-    if (controller != nil) return;
-    controller = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES
-                                                            updaterDelegate:nil
-                                                         userDriverDelegate:nil];
-
-    NSMenu *bar = NSApp.mainMenu ?: [[NSMenu alloc] initWithTitle:@""];
-    NSMenu *menu = bar.itemArray.firstObject.submenu;
-    if (menu == nil) {
-        menu = [[NSMenu alloc] initWithTitle:@"Arke"];
-        [bar insertItemWithTitle:@"Arke" action:nil keyEquivalent:@"" atIndex:0].submenu = menu;
-        [menu addItemWithTitle:german ? @"Arke beenden" : @"Quit Arke"
-                        action:@selector(terminate:) keyEquivalent:@"q"];
-        NSApp.mainMenu = bar;
+// GPUI replaces the menu when the language or a shortcut changes.
+// Keep the controller and its current update session across those rebuilds.
+void arke_sparkle_install_menu_item(bool german) {
+    if (controller == nil) {
+        controller = [[SPUStandardUpdaterController alloc] initWithStartingUpdater:YES
+                                                                updaterDelegate:nil
+                                                             userDriverDelegate:nil];
     }
+    NSMenu *menu = NSApp.mainMenu.itemArray.firstObject.submenu;
     NSMenuItem *check = [menu insertItemWithTitle:german ? @"Nach Updates suchen…" : @"Check for Updates…"
                                            action:@selector(checkForUpdates:)
-                                    keyEquivalent:@"" atIndex:0];
+                                    keyEquivalent:@"" atIndex:1];
     check.target = controller;
-    [menu insertItem:NSMenuItem.separatorItem atIndex:1];
 }
 
 bool arke_sparkle_started(void) {
