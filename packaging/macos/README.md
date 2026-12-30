@@ -19,8 +19,8 @@ in a fresh directory, leaving `dist/Arke.app` alone. It verifies the compressed
 image, mounts it read-only, checks the app signature, executable and Applications
 link, then ejects it before replacing the previous image.
 
-The app is ad-hoc signed for local use. It has no Developer ID signature or Apple
-notarization. The image contains the architecture built on this Mac.
+The image contains the architecture built on this Mac. The private builds use
+a self-signed certificate. Gatekeeper can still warn about a downloaded copy.
 
 ## Build the app only
 
@@ -30,6 +30,33 @@ notarization. The image contains the architecture built on this Mac.
 
 This writes a development build to `dist/Arke.app`. Set `ARKE_BUILD_PROFILE` to
 `dev`, `release-fast` or `release` to choose a profile for either script.
+
+## Keep folder permissions across builds
+
+The local scripts look for `~/.config/arke-signing/sparkle-unlock`. To use
+another location, set `ARKE_CODESIGN_UNLOCK_FILE` to the file path. Without
+either, a local preview is signed ad hoc and prints a warning. A wrong
+unlock file stops the build.
+
+`arke.p12` contains the self-signed **Arke Private Code Signing** certificate
+and its encrypted private key (AES-256, PBKDF2). Back up the unlock file
+separately. It unlocks both the code signing identity and the independent
+Sparkle signing key. Keep it out of Git and build artifacts. The signing
+script imports the identity into a temporary keychain, signs the finished
+bundle and checks the certificate fingerprint and bundle ID before cleanup.
+It does not change system trust settings.
+
+After switching from an ad-hoc installation, allow folder access again if
+macOS asks. Keep the same certificate and `local.arke.prototype` bundle ID
+for subsequent builds. Replacing the certificate, including when it expires
+in December 2046, may require another approval.
+
+Run `./packaging/macos/test-signing.sh` on a signing Mac to build two
+successive Sparkle DMGs. It checks that their code hashes differ and that
+each app satisfies the other app's macOS designated requirement. It uses
+a temporary output directory and never publishes, installs or launches Arke.
+To check the actual macOS prompt, open Downloads in the first installed
+build, grant access, then open it again after updating to the next build.
 
 ## Automatic updates with Sparkle
 
@@ -69,6 +96,10 @@ storage URLs. The source repository can stay private.
    ```sh
    tr -d '\r\n' < "$HOME/.config/arke-signing/sparkle-unlock" | pbcopy
    ```
+
+The protected nightly and stable jobs pass the same file to the app signer
+as `ARKE_CODESIGN_UNLOCK_FILE`. Previews use ad-hoc signing. Publication
+requires the private identity and fails if the key cannot be unlocked.
 
 The public key in `sparkle.pub` goes into Arke. The private Sparkle seed in
 `sparkle.key.enc` is encrypted with AES-256-GCM. Keep the unlock file
@@ -110,9 +141,8 @@ Install the first DMG from **Deploy → Package registry** once, then launch
 Arke from Applications. After a second successful pipeline, choose
 **Arke → Check for Updates…**. To verify the installed build after restart,
 run `plutil -extract CFBundleVersion raw /Applications/Arke.app/Contents/Info.plist`.
-The app itself still uses ad-hoc signing for local use. For external
-distribution, arrange Developer ID signing and notarization before
-generating the feed.
+For public distribution, arrange Developer ID signing and notarization
+before generating the feed.
 
 ### Local check
 
