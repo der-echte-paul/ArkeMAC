@@ -2,3 +2,4 @@
 *.png binary
 *.ico binary
 packaging/macos/sparkle.key.enc binary
+packaging/macos/arke.p12 binary

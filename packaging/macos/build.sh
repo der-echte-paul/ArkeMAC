@@ -1,5 +1,5 @@
 #!/bin/bash
-# Build a local, ad-hoc signed macOS prototype.
+# Build and sign the macOS app after embedding its resources and frameworks.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 if ! command -v cargo >/dev/null && command -v brew >/dev/null; then
@@ -60,6 +60,5 @@ if [[ -n ${ARKE_SPARKLE_DIR:-} ]]; then
     plutil -insert SUScheduledCheckInterval -integer 3600 "$plist"
 fi
 plutil -lint "$app/Contents/Info.plist"
-codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
+packaging/macos/sign.sh "$app"
 echo "Built $app"
