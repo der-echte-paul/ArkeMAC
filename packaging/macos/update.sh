@@ -4,7 +4,10 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 source packaging/macos/registry.sh
 case "${1:-}" in
-    --publish) : "${CI_JOB_TOKEN:?Publishing requires a GitLab CI job token}" ;;
+    --publish)
+        : "${CI_JOB_TOKEN:?Publishing requires a GitLab CI job token}"
+        : "${ARKE_CODESIGN_UNLOCK_FILE:?Refusing to publish an ad-hoc app}"
+        ;;
     "") ;;
     *) echo "Usage: $0 [--publish]" >&2; exit 2 ;;
 esac
@@ -23,7 +26,7 @@ if [[ ! ${ARKE_SPARKLE_PUBLIC_KEY:-} =~ ^[a-zA-Z0-9+/]{43}=$ ]]; then
 fi
 export ARKE_SPARKLE_DIR
 ARKE_SPARKLE_DIR=$(packaging/macos/sparkle.sh)
-out="$PWD/dist/updates/$channel/$arch"
+out="${ARKE_UPDATE_DIR:-$PWD/dist/updates}/$channel/$arch"
 mkdir -p "$out"
 stage=$(mktemp -d "$out/.stage.XXXXXX")
 secret_dir=""

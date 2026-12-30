@@ -22,8 +22,11 @@ build-macos:
         fi
       fi
       if [[ -n "$channel" && ( -n "${ARKE_SPARKLE_UNLOCK_FILE:-}" || -n "${ARKE_SPARKLE_KEY_FILE:-}" || -n "${ARKE_SPARKLE_PUBLIC_KEY:-}" ) ]]; then
+        # Both encrypted keys use the same protected File variable.
+        export ARKE_CODESIGN_UNLOCK_FILE="${ARKE_SPARKLE_UNLOCK_FILE:?Missing signing secret}"
         ARKE_UPDATE_CHANNEL="$channel" ARKE_BUILD_NUMBER="$CI_PIPELINE_IID" ./packaging/macos/update.sh --publish
       else
+        unset ARKE_CODESIGN_UNLOCK_FILE
         ./packaging/macos/dmg.sh
       fi
   artifacts:
