@@ -58,6 +58,9 @@ features = [
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+[target.'cfg(target_os = "macos")'.dependencies]
+unicode-normalization = "0.1"
+
 [target.'cfg(windows)'.dev-dependencies.windows]
 # The thumbnail memory benchmark reads the process's peak private bytes
 workspace = true

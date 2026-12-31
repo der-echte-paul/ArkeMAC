@@ -47,6 +47,14 @@ pub fn position(entries: &[Entry], name: &str, hint: Option<usize>) -> Option<us
 /// `name` in lower case, into `out`.
 fn lower_into(name: &str, out: &mut String) {
     out.clear();
+    // A macOS file URL can decompose accents even when the directory stores
+    // them composed. Only compare normalized names after exact lookup failed.
+    #[cfg(target_os = "macos")]
+    if !name.is_ascii() {
+        use unicode_normalization::UnicodeNormalization;
+        out.extend(name.nfd().flat_map(char::to_lowercase));
+        return;
+    }
     out.extend(name.chars().flat_map(char::to_lowercase));
 }
 
@@ -346,6 +354,24 @@ mod tests {
         sel.select_names(["Foo".into(), "gone".into()]);
         assert!(!sel.adopt_case(&both));
         assert_eq!(selected(&sel, &both), ["Foo"]);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_file_url_spelling_preserves_exact_matches() {
+        let composed = "Grüße.app";
+        let decomposed = "Gru\u{308}ße.app";
+        for (request, listed) in [(composed, decomposed), (decomposed, composed)] {
+            let mut sel = Selection::default();
+            sel.select_names([request.into()]);
+            let both = entries(&[listed, request]);
+            assert!(!sel.adopt_case(&both));
+            assert_eq!(selected(&sel, &both), [request]);
+            let list = entries(&[listed]);
+            assert!(sel.adopt_case(&list));
+            assert_eq!(selected(&sel, &list), [listed]);
+            assert_eq!(sel.cursor_index(&list, None), Some(0));
+        }
     }
 
     #[test]
