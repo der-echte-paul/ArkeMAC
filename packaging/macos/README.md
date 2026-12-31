@@ -31,6 +31,18 @@ a self-signed certificate. Gatekeeper can still warn about a downloaded copy.
 This writes a development build to `dist/Arke.app`. Set `ARKE_BUILD_PROFILE` to
 `dev`, `release-fast` or `release` to choose a profile for either script.
 
+## Show an item in its folder
+
+Pass the exact file or bundle name and its parent directory as separate arguments.
+For example, TopBar uses the equivalent of this launch.
+
+```sh
+open -n -a Arke --args '--select-item=My App.app' --place /Applications
+```
+
+Arke selects the entry when the directory loads. A plain `--place` opens the folder
+without a selection. Put `--place` last so older versions still open the folder.
+
 ## Keep folder permissions across builds
 
 The local scripts look for `~/.config/arke-signing/sparkle-unlock`. To use

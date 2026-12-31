@@ -573,6 +573,7 @@ fn app_main(mut args: Args) {
     }
 
     let background = args.background || args.embedding;
+    let start_target = args.startup_target();
     let bench = args
         .window_bench()
         .map(|mode| Bench::new(mode, args.bench_out));
@@ -773,8 +774,8 @@ fn app_main(mut args: Args) {
         }
         let first_window_opened = if background {
             true
-        } else if let Some(page) = start_page {
-            open_target(cx, &services, page.target(), &[], None)
+        } else if let Some((target, select)) = start_target {
+            open_target(cx, &services, target, &select, None)
         } else {
             open_explorer(cx, &services, start_path, bench, started_at)
         };

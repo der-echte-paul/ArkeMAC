@@ -237,6 +237,63 @@ fn other_options_list_the_folder_again(cx: &mut TestAppContext) {
     });
 }
 
+/// The macOS launcher passes a leaf name, including the extension of a bundle.
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn reveal_selects_an_app_bundle_in_its_parent(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let folder = "/Meine Apps";
+    let name = "Grüße & Fotos #1.app";
+    fs.insert_dir(folder, vec![dir("A.app"), dir(name), file("Other", 1)]);
+    let services = app(cx, &fs, |_| {});
+    listed_ahead(cx, &services, folder);
+    let args = crate::cli::parse_args_from(
+        [
+            "--select-item=Gru\u{308}ße & Fotos #1.app",
+            "--place",
+            folder,
+        ]
+        .into_iter()
+        .map(Into::into),
+    );
+    let (target, select) = args.startup_target().unwrap();
+    let before = cx.windows();
+    assert!(cx.update(|cx| crate::open_request::open_target(cx, &services, target, &select, None)));
+    let (_, view) = newest(cx, &before);
+    until(cx, "the parent folder", |cx| {
+        read(cx, &view, loaded(folder))
+    });
+    read(cx, &view, |v| {
+        assert_eq!(selected_names(v), [name]);
+        assert_eq!(selected_name(v).as_deref(), Some(name));
+    });
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn reveal_waits_for_the_file_listing(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_many("/a", 300);
+    fs.hang("/a");
+    let services = app(cx, &fs, |_| {});
+    let args = crate::cli::parse_args_from(
+        ["--select-item=file_000200.txt", "--place", "/a"]
+            .into_iter()
+            .map(Into::into),
+    );
+    let (target, select) = args.startup_target().unwrap();
+    let before = cx.windows();
+    assert!(cx.update(|cx| crate::open_request::open_target(cx, &services, target, &select, None)));
+    let (_, view) = newest(cx, &before);
+    cx.run_until_parked();
+    fs.release(Path::new("/a"));
+    until(cx, "the folder", |cx| read(cx, &view, loaded("/a")));
+    read(cx, &view, |v| {
+        assert_eq!(selected_names(v), ["file_000200.txt"]);
+        assert_eq!(selected_name(v).as_deref(), Some("file_000200.txt"));
+    });
+}
+
 /// "Show in folder": the item is selected and the cursor on it, also when the folder was listed
 /// before the window was there.
 #[gpui::test]

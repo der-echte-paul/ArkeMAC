@@ -42,6 +42,9 @@ pub(crate) struct Args {
     pub(crate) new_window: bool,
     /// The path is a place Arke wrote itself ([`PLACE_ARG`]): not routed as a folder argument
     pub(crate) own_place: bool,
+    /// Exact entry name for a macOS “Show in folder” launch with `--place`.
+    #[cfg(target_os = "macos")]
+    select_item: Option<String>,
     /// Search the whole computer for this text in the window that opens (`--search <text>`)
     pub(crate) search: Option<String>,
     /// Started by COM for the folder verbs (`-Embedding`, `platform/windows/folder_com.rs`): like
@@ -103,6 +106,8 @@ pub(crate) fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) 
         restore_explorer: false,
         new_window: false,
         own_place: false,
+        #[cfg(target_os = "macos")]
+        select_item: None,
         search: None,
         embedding: false,
         from_setup: false,
@@ -128,6 +133,12 @@ pub(crate) fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) 
             Some("--home") => {}
             Some("--restore-explorer") => args.restore_explorer = true,
             Some(NEW_WINDOW_ARG) => args.new_window = true,
+            // Keep the name in one argument even when it begins with a flag like --quit.
+            #[cfg(target_os = "macos")]
+            Some(flag) if let Some(name) = flag.strip_prefix("--select-item=") => {
+                args.select_item = (!matches!(name, "" | "." | "..") && !name.contains('/'))
+                    .then(|| name.to_owned());
+            }
             Some(PLACE_ARG) => {
                 if let Some(place) = it.next() {
                     args.path = Some(arke_core::site::canonical(PathBuf::from(place)));
@@ -202,6 +213,21 @@ fn path_arg(arg: &std::ffi::OsStr) -> PathBuf {
 }
 
 impl Args {
+    /// Requests that need the target-opening path instead of an ordinary folder launch.
+    pub(crate) fn startup_target(&self) -> Option<(arke_core::takeover::Target, Vec<String>)> {
+        #[cfg(target_os = "macos")]
+        if self.own_place
+            && self.bench.is_none()
+            && let (Some(folder), Some(name)) = (&self.path, &self.select_item)
+        {
+            return Some((
+                arke_core::takeover::Target::Folder(folder.clone()),
+                vec![name.clone()],
+            ));
+        }
+        self.page.map(|page| (page.target(), Vec::new()))
+    }
+
     /// The window benchmark to run, if any.
     pub(crate) const fn window_bench(&self) -> Option<BenchMode> {
         match self.bench {
@@ -232,6 +258,26 @@ mod arg_tests {
 
     fn parse(args: &[&str]) -> Args {
         parse_args_from(args.iter().map(std::ffi::OsString::from))
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn reveal_keeps_the_exact_name_and_requires_a_place() {
+        let args = parse(&["--select-item=--quit", "--place", "/My Apps"]);
+        assert!(!args.quit);
+        let (target, names) = args.startup_target().unwrap();
+        assert_eq!(
+            target,
+            arke_core::takeover::Target::Folder("/My Apps".into())
+        );
+        assert_eq!(names, ["--quit"]);
+        assert!(parse(&["--select-item=file"]).startup_target().is_none());
+        for invalid in ["", ".", "..", "../file", "/other/file", "a/b"] {
+            let flag = format!("--select-item={invalid}");
+            let args = parse(&[&flag, "--place", "/a"]);
+            assert!(args.startup_target().is_none());
+            assert_eq!(args.path, Some(PathBuf::from("/a")));
+        }
     }
 
     /// A folder whose name has a lone surrogate (valid on NTFS, not valid Unicode) no longer
