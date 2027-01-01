@@ -31,6 +31,25 @@ a self-signed certificate. Gatekeeper can still warn about a downloaded copy.
 This writes a development build to `dist/Arke.app`. Set `ARKE_BUILD_PROFILE` to
 `dev`, `release-fast` or `release` to choose a profile for either script.
 
+## Open downloaded archives in Arke
+
+On macOS 12 or later, launch the installed copy of Arke and open **Settings →
+General → File associations**. Choose ZIP, RAR, 7Z or TAR and click **Set Arke
+as default**. Confirm the types macOS asks about. If you decline a change,
+Arke stops asking and shows which formats it now opens. Finder and the Chrome
+downloads list will open those archives in tabs without extracting them.
+
+The TAR group includes TAR, TGZ, TBZ, TBZ2, TXZ and TZST. Its separate option
+for TAR.GZ, TAR.BZ2, TAR.XZ and TAR.ZST also affects standalone compressed files
+because macOS uses the last extension. Arke selects those files in their folder.
+To choose a different default, select a file in Finder, open **Get Info →
+Open with**, pick the app and click **Change All**.
+
+To check document delivery without changing a preference, quit Arke and run
+`open -a /Applications/Arke.app example.zip example.tar.gz` with two existing
+archives. Check both tabs, then open a third archive the same way while Arke
+is running. The original files should remain in place with no extracted folder.
+
 ## Photo thumbnails
 
 The modified macOS and Windows builds (2027-01-01) share PhotoView's SQLite

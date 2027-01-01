@@ -599,3 +599,36 @@ fn mac_favorite_folder_picker_reorder_and_remove(cx: &mut TestAppContext) {
     settle(cx);
     assert_eq!(tiles(cx), original);
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_associations_select_formats_only_on_request(cx: &mut TestAppContext) {
+    let (ws, cx) = settings_window(cx);
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(1050.)));
+    let found = search(cx, "chrome");
+    assert!(
+        found.contains(&(0, t!("settings.mac_associations").into_owned())),
+        "{found:?}"
+    );
+    cx.simulate_keystrokes("enter");
+    settle(cx);
+    click_drawn(cx, "mac-associations");
+    let pending = |cx: &mut VisualTestContext| {
+        read_settings(&ws, cx, |panel, _| panel.pending_associations()).unwrap()
+    };
+    wait(cx, "read the default apps", |cx| pending(cx).is_some());
+    settle(cx);
+    assert_eq!(pending(cx), Some(vec![]));
+    assert!(cx.debug_bounds("associate-apply").is_some());
+    assert!(cx.debug_bounds("associate-shared").is_none());
+    click_drawn(cx, "associate-zip");
+    click_drawn(cx, "associate-rar");
+    click_drawn(cx, "associate-7z");
+    assert_eq!(pending(cx).unwrap(), ["zip", "rar", "7z"]);
+    click_drawn(cx, "associate-tar");
+    assert!(!pending(cx).unwrap().contains(&"gz"));
+    click_drawn(cx, "associate-shared");
+    assert!(pending(cx).unwrap().contains(&"gz"));
+    click_drawn(cx, "associate-tar");
+    assert_eq!(pending(cx).unwrap(), ["zip", "rar", "7z"]);
+}

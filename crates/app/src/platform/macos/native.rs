@@ -13,11 +13,21 @@ pub(crate) fn folder_access(automatic: bool) {
 }
 
 unsafe extern "C" {
+    fn arke_archive_default(extension: *const c_char, apply: bool) -> bool;
     fn arke_folder_access(automatic: bool, german: bool);
     fn arke_local_volume(path: *const c_char) -> bool;
     fn arke_read_only_volume(path: *const c_char) -> bool;
     fn arke_icon(name: *const c_char, by_type: bool, side: u32, pixels: *mut u8) -> bool;
     fn arke_preview(paths: *const *const c_char, count: usize) -> bool;
+}
+
+/// Read or explicitly request an archive association. May wait for a macOS prompt.
+pub(crate) fn archive_default(extension: &str, apply: bool) -> bool {
+    let Ok(extension) = CString::new(extension) else {
+        return false;
+    };
+    // SAFETY: the string stays alive until the synchronous worker call returns.
+    unsafe { arke_archive_default(extension.as_ptr(), apply) }
 }
 
 pub(crate) fn mount_points() -> Vec<PathBuf> {

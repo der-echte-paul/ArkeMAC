@@ -201,6 +201,30 @@ static BOOL setDefault(NSURL *choice, UTType *type) API_AVAILABLE(macos(12.0)) {
     return NO;
 }
 
+// Run on a worker, one request at a time. Restrict changes to the archive
+// types advertised by this bundle, even if another app redefines an extension.
+bool arke_archive_default(const char *extension, bool apply) {
+    @autoreleasepool {
+        if (@available(macOS 12.0, *)) {
+            if (NSThread.isMainThread) return false;
+            NSBundle *bundle = NSBundle.mainBundle;
+            UTType *type = [UTType typeWithFilenameExtension:[NSString stringWithUTF8String:extension]];
+            if (!type || type.dynamic) return false;
+            NSArray *documents = [bundle objectForInfoDictionaryKey:@"CFBundleDocumentTypes"];
+            for (NSDictionary *document in documents) {
+                if (![document[@"LSItemContentTypes"] containsObject:type.identifier]) continue;
+                NSWorkspace *workspace = NSWorkspace.sharedWorkspace;
+                NSURL *current = [workspace URLForApplicationToOpenContentType:type];
+                if ([current.path isEqualToString:bundle.bundlePath]) return true;
+                if (!apply || !setDefault(bundle.bundleURL, type)) return false;
+                current = [workspace URLForApplicationToOpenContentType:type];
+                return [current.path isEqualToString:bundle.bundlePath];
+            }
+        }
+        return false;
+    }
+}
+
 void arke_default_app(const char *file, void *context, ArkeAppVisitor visit) {
     @autoreleasepool {
         NSURL *url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:file] isDirectory:NO];

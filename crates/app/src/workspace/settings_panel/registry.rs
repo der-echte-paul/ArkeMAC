@@ -605,6 +605,26 @@ pub(super) static ROWS: &[Row] = &[
         "Bilder",
         "Dokumente",
     ]),
+    #[cfg(target_os = "macos")]
+    Row::new(
+        (P::General, G::GeneralTop, 30),
+        super::associations::ID,
+        "settings.mac_associations",
+        super::associations::card,
+    )
+    .words(&[
+        "zip",
+        "rar",
+        "7z",
+        "tar",
+        "tgz",
+        "archive",
+        "standard-app",
+        "default app",
+        "öffnen mit",
+        "finder",
+        "chrome",
+    ]),
     Row::new(
         (P::General, G::Startup, 10),
         "autostart",

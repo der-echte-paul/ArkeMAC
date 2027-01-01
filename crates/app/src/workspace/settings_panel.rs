@@ -46,6 +46,8 @@ use crate::theme;
 mod about;
 mod appearance;
 mod arrangement;
+#[cfg(target_os = "macos")]
+mod associations;
 mod backup;
 mod context_menu;
 mod exclude_box;
@@ -187,6 +189,8 @@ pub(crate) struct SettingsPanel {
     category: usize,
     #[cfg(target_os = "macos")]
     checking_folder: Option<usize>,
+    #[cfg(target_os = "macos")]
+    associations: associations::Associations,
     #[cfg(all(test, target_os = "macos"))]
     pub(crate) checked_folders_for_test: Vec<usize>,
     /// Redraws the Search page now and then while it is open, so the index status follows the
@@ -920,6 +924,8 @@ impl SettingsPanel {
             category: 0,
             #[cfg(target_os = "macos")]
             checking_folder: None,
+            #[cfg(target_os = "macos")]
+            associations: Default::default(),
             #[cfg(all(test, target_os = "macos"))]
             checked_folders_for_test: Vec::new(),
             index_watch: None,
@@ -1011,6 +1017,10 @@ impl SettingsPanel {
     pub(super) fn toggle_card(&mut self, id: &'static str, cx: &mut Context<Self>) {
         if !self.expanded.remove(id) {
             self.expanded.insert(id);
+            #[cfg(target_os = "macos")]
+            if id == associations::ID {
+                self.refresh_associations(false, cx);
+            }
         }
         cx.notify();
     }
