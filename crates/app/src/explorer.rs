@@ -120,6 +120,8 @@ pub(crate) mod tagging;
 mod toolbar;
 pub(crate) use toolbar::{FlyoutKeys, ToolbarKeys, ToolbarStop};
 mod top_bar;
+#[cfg(any(windows, target_os = "macos"))]
+mod thumbnail_cleanup;
 mod tree;
 mod typing;
 #[cfg(test)]

@@ -41,6 +41,14 @@ impl ThumbCache {
         }
     }
 
+    /// Reconcile a completed listing or just the former names of moved/deleted
+    /// pictures. Called off the UI thread, never for a memory-only cache.
+    pub fn prune_photos(&self, dir: &std::path::Path, removed: Option<&[&str]>) {
+        if self.folders {
+            let _ = folder::prune(dir, removed);
+        }
+    }
+
     pub(super) fn load_folder(
         &self,
         key: &ThumbKey,
@@ -113,5 +121,16 @@ mod tests {
         fs::write(&key.path, b"changed").unwrap();
         key.size = 7;
         assert!(second.load(&key, || None).is_none());
+        let database = folder::Key::new(&key.path, 5, key.modified.unwrap()).unwrap();
+        second.prune_photos(temp.path(), Some(&["Bild 1.DNG"]));
+        assert!(database.read().is_some(), "a hidden or restored file still exists");
+        fs::remove_file(&key.path).unwrap();
+        second.prune_photos(temp.path(), None);
+        assert!(database.read().is_none());
+        let another = make("other.png");
+        second.load(&another, source).unwrap();
+        fs::rename(&another.path, temp.path().join("new.png")).unwrap();
+        second.prune_photos(temp.path(), Some(&["other.png"]));
+        assert!(second.load(&another, || None).is_none());
     }
 }

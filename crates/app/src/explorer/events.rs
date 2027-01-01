@@ -376,6 +376,8 @@ impl Explorer {
                 self.after_content_change(cx);
                 if complete {
                     if !cached {
+                        #[cfg(any(windows, target_os = "macos"))]
+                        super::thumbnail_cleanup::listed(&path, cx);
                         crate::drive_looks::answered(&path, cx);
                     }
                     // Mostly pictures and videos: Icons (#916), from this listing.
@@ -395,6 +397,10 @@ impl Explorer {
             }
             IoEvent::Delta { generation, delta } if generation == current => {
                 self.folder_contents_changed(cx);
+                #[cfg(any(windows, target_os = "macos"))]
+                if let Some(dir) = self.current_path() {
+                    super::thumbnail_cleanup::changed(dir, &delta.removed, cx);
+                }
                 self.apply_folder_delta(generation, delta, cx);
             }
             IoEvent::IsFile { generation, path } if generation == current => {
