@@ -4,7 +4,7 @@
 
 //! PhotoView cache maintenance, added 2027-01-01. The on-disk check is
 //! authoritative even after a partial operation or a watcher reporting a
-//! file that was merely hidden. Existing previews follow confirmed moves.
+//! file that was merely hidden. Existing previews follow confirmed moves and copies.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -113,6 +113,28 @@ fn reconcile(
     }
 }
 
+pub(super) fn copied(
+    cache: &ThumbCache,
+    plan: &SettledOp,
+    result: &Result<OpOutcome, ShellError>,
+    undo: Option<&Undo>,
+) {
+    // Use the same names as verification, including system-named duplicates.
+    let copies = |created: &[PathBuf]| super::ops::settled_copies(plan, created);
+    let Some(crate::tags::Went::Copied(mut pairs)) = crate::tags::went(plan, result, undo, copies)
+    else {
+        return;
+    };
+    // A cancelled job can have planned replacements it never reached.
+    if let Some(Undo::Remove(created)) = undo
+        && !matches!(result, Ok(OpOutcome::Done))
+    {
+        let made: std::collections::HashSet<_> = created.iter().collect();
+        pairs.retain(|(_, target)| made.contains(target));
+    }
+    cache.copy_photos(&pairs);
+}
+
 pub(super) fn undone(held: PhotoMoves, undo: &Undo, result: &Result<OpOutcome, ShellError>) {
     reconcile_undo(crate::media::thumb_cache(), held, undo, result);
 }
@@ -148,35 +170,40 @@ fn reconcile_undo(
     }
 }
 
+#[cfg(test)]
+fn cached_photo(cache: &ThumbCache, path: PathBuf) -> arke_core::thumb_cache::ThumbKey {
+    use arke_core::thumb_cache::ThumbKey;
+    use arke_core::thumbs::Thumbnail;
+    use std::fs;
+
+    fs::write(&path, b"photo").unwrap();
+    let key = ThumbKey {
+        modified: fs::metadata(&path).unwrap().modified().ok(),
+        path,
+        size: 5,
+        px: 192,
+    };
+    cache
+        .load(&key, || {
+            Some(Thumbnail {
+                width: 1,
+                height: 1,
+                rgba: vec![0, 0, 0, 255],
+            })
+        })
+        .unwrap();
+    key
+}
+
 #[test]
 fn move_only_purges_missing_sources_and_copy_does_not_purge() {
     use arke_core::thumb_cache::ThumbKey;
-    use arke_core::thumbs::Thumbnail;
     use std::fs;
 
     let cache = ThumbCache::photo_folders(0);
     let album = tempfile::tempdir().unwrap();
     let dest = tempfile::tempdir().unwrap();
-    let make = |name| {
-        let path = album.path().join(name);
-        fs::write(&path, b"photo").unwrap();
-        let key = ThumbKey {
-            modified: fs::metadata(&path).unwrap().modified().ok(),
-            path,
-            size: 5,
-            px: 192,
-        };
-        cache
-            .load(&key, || {
-                Some(Thumbnail {
-                    width: 1,
-                    height: 1,
-                    rgba: vec![0, 0, 0, 255],
-                })
-            })
-            .unwrap();
-        key
-    };
+    let make = |name| cached_photo(&cache, album.path().join(name));
     let moved = make("moved.jpg");
     let kept = make("skipped.png");
     let sources = vec![moved.path.clone(), kept.path.clone()];
@@ -218,9 +245,48 @@ fn move_only_purges_missing_sources_and_copy_does_not_purge() {
     assert!(cache.load(&kept, || None).is_none());
 }
 
+#[test]
+fn cancelled_copy_only_updates_confirmed_targets_and_undo_keeps_source() {
+    use arke_core::thumb_cache::ThumbKey;
+    use std::fs;
+
+    let cache = ThumbCache::photo_folders(0);
+    let album = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    let keys = ["one.jpg", "two.jpg"].map(|name| cached_photo(&cache, album.path().join(name)));
+    let mut plan = SettledOp::unchecked(FileOp::Copy {
+        sources: keys.iter().map(|k| k.path.clone()).collect(),
+        dest: dest.path().to_owned(),
+    });
+    plan.items[0].landing = crate::shell::Landing::Renamed("one 2.jpg".into());
+    plan.items[1].landing = crate::shell::Landing::Replaces;
+    let made = ThumbKey {
+        path: dest.path().join("one 2.jpg"),
+        ..keys[0].clone()
+    };
+    let skipped = ThumbKey {
+        path: dest.path().join("two.jpg"),
+        ..keys[1].clone()
+    };
+    // Same size and timestamp even for the pre-existing, untouched file.
+    fs::hard_link(&keys[0].path, &made.path).unwrap();
+    fs::hard_link(&keys[1].path, &skipped.path).unwrap();
+    let undo = Undo::Remove(vec![made.path.clone()]);
+    copied(&cache, &plan, &Ok(OpOutcome::Cancelled), Some(&undo));
+    assert!(cache.load(&made, || None).is_some());
+    assert!(cache.load(&skipped, || None).is_none());
+    fs::remove_file(&made.path).unwrap();
+    let held = PhotoMoves::hold(std::iter::once(made.path.as_path()));
+    reconcile_undo(&cache, held, &undo, &Ok(OpOutcome::Done));
+    assert!(cache.load(&made, || None).is_none());
+    for key in keys {
+        assert!(cache.load(&key, || None).is_some());
+    }
+}
+
 #[cfg(target_os = "macos")]
 #[test]
-fn native_rename_move_and_undo_reuse_the_preview_without_a_decoder() {
+fn native_copy_duplicate_rename_move_and_undo_reuse_the_preview_without_a_decoder() {
     use crate::platform::SystemShell;
     use crate::shell::Shell;
     use arke_core::thumb_cache::ThumbKey;
@@ -272,6 +338,23 @@ fn native_rename_move_and_undo_reuse_the_preview_without_a_decoder() {
         reconcile_undo(&cache, held, &undo, &status);
         assert_eq!(status.unwrap(), OpOutcome::Done);
     };
+
+    for folder in [dest.path(), album.path()] {
+        let plan = SettledOp::unchecked(FileOp::Copy {
+            sources: vec![original.clone()],
+            dest: folder.to_owned(),
+        });
+        let (status, undo) = SystemShell.file_op_undoable(&plan.op, None);
+        assert!(matches!(status, Ok(OpOutcome::Done)));
+        let Some(Undo::Remove(paths)) = &undo else {
+            panic!("expected the actual copy name");
+        };
+        assert_eq!(paths.len(), 1);
+        assert_ne!(paths[0], original);
+        copied(&cache, &plan, &status, undo.as_ref());
+        check(&paths[0]);
+        check(&original);
+    }
 
     let rename = run(FileOp::Rename {
         path: original.clone(),

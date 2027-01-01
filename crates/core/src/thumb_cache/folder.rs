@@ -55,6 +55,10 @@ impl<'a> Key<'a> {
     }
 
     pub(super) fn write(&self, pixels: u32, image: &[u8]) -> Option<()> {
+        self.store(pixels, image, true)
+    }
+
+    fn store(&self, pixels: u32, image: &[u8], allow_eviction: bool) -> Option<()> {
         if !(1..=512).contains(&pixels) || image.is_empty() || image.len() > LIMIT || !self.current() {
             return None;
         }
@@ -67,6 +71,9 @@ impl<'a> Key<'a> {
         }
         let used = number(&tx, "PRAGMA page_count")? - number(&tx, "PRAGMA freelist_count")?;
         if used.checked_mul(number(&tx, "PRAGMA page_size")?)? >= CAP {
+            if !allow_eviction {
+                return None;
+            }
             tx.execute_batch("PRAGMA secure_delete=ON").ok()?;
             tx.execute("DELETE FROM thumbnails WHERE rowid IN (SELECT rowid FROM thumbnails ORDER BY rowid LIMIT 512)", []).ok()?;
         }

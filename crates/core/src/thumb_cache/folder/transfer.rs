@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Arke's move handling for the PhotoView v1 schema. No image decoding.
+//! Arke's move and copy handling for the PhotoView v1 schema. No image decoding.
 use super::{Access, Key, database_path, open};
 use crate::thumb_cache::ThumbCache;
 use parking_lot::Mutex;
@@ -59,12 +59,7 @@ impl ThumbCache {
         if !self.folders || moved.is_empty() {
             return;
         }
-        // A replaced file can have the same size and timestamp as its successor.
-        let changed: HashSet<_> = moved.iter().flat_map(|(a, b)| [a, b]).collect();
-        let mut memory = self.memory.lock();
-        memory.map.retain(|key, _| !changed.contains(&key.path));
-        memory.bytes = memory.map.values().map(|(bytes, _)| bytes.len()).sum();
-        drop(memory);
+        self.invalidate_paths(moved.iter().flat_map(|(a, b)| [a, b]));
         let mut renames: HashMap<&Path, Vec<(&Path, &Path)>> = HashMap::new();
         for (from, to) in moved {
             if from == to || !from.is_absolute() || !to.is_absolute() {
@@ -76,12 +71,33 @@ impl ThumbCache {
             if Some(parent) == to.parent() {
                 renames.entry(parent).or_default().push((from, to));
             } else {
-                let _ = across(from, to);
+                let _ = transfer(from, to, Transfer::Move);
             }
         }
         for (dir, pairs) in renames {
             let _ = rename(dir, &pairs);
         }
+    }
+
+    /// Keep the originals in both caches, including when duplicating beside them.
+    pub fn copy_photos(&self, copied: &[(PathBuf, PathBuf)]) {
+        if !self.folders || copied.is_empty() {
+            return;
+        }
+        self.invalidate_paths(copied.iter().map(|(_, to)| to));
+        for (from, to) in copied {
+            if from != to && from.is_absolute() && to.is_absolute() {
+                let _ = transfer(from, to, Transfer::Copy);
+            }
+        }
+    }
+
+    fn invalidate_paths<'a>(&self, paths: impl Iterator<Item = &'a PathBuf>) {
+        // A replaced file can have the same size and timestamp as its successor.
+        let changed: HashSet<_> = paths.collect();
+        let mut memory = self.memory.lock();
+        memory.map.retain(|key, _| !changed.contains(&key.path));
+        memory.bytes = memory.map.values().map(|(bytes, _)| bytes.len()).sum();
     }
 }
 
@@ -93,12 +109,15 @@ fn destination(to: &Path) -> Option<Key<'_>> {
     Key::new(to, info.len(), info.modified().ok()?)
 }
 
-fn across(from: &Path, to: &Path) -> Option<()> {
+enum Transfer {
+    Move,
+    Copy,
+}
+
+fn transfer(from: &Path, to: &Path, kind: Transfer) -> Option<()> {
     // Compressed bytes are read only if the new file still matches the cached stamp.
     // Open the target only on a hit. Never lock two databases at the same time.
-    if !from.parent()?.join(".photoview.db").is_file()
-        || !fs::symlink_metadata(from).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
-    {
+    if !from.parent()?.join(".photoview.db").is_file() {
         return None;
     }
     let target = destination(to)?;
@@ -108,8 +127,18 @@ fn across(from: &Path, to: &Path) -> Option<()> {
         database: database_path(from.parent()?)?,
         ..target
     };
+    let valid = match kind {
+        Transfer::Copy => source.current(),
+        Transfer::Move => {
+            fs::symlink_metadata(from).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+        }
+    };
+    if !valid {
+        return None;
+    }
     let (px, image) = source.read()?;
-    target.write(px, &image)
+    // Duplicating in a full album should never evict the original preview.
+    target.store(px, &image, source.database != target.database)
 }
 
 fn rename(dir: &Path, pairs: &[(&Path, &Path)]) -> Option<()> {
@@ -166,6 +195,43 @@ mod tests {
     fn put(path: &Path, image: &[u8]) {
         fs::write(path, image).unwrap();
         destination(path).unwrap().write(256, image).unwrap();
+    }
+
+    #[test]
+    fn copying_preserves_exact_preview_in_both_folders_and_beside_original() {
+        let dir = tempfile::tempdir().unwrap();
+        let next = tempfile::tempdir().unwrap();
+        let from = dir.path().join("original.dng");
+        let beside = dir.path().join("original 2.dng");
+        let to = next.path().join("elsewhere.dng");
+        put(&from, b"encoded preview");
+        // Hard links give the copies the same timestamp on every platform.
+        fs::hard_link(&from, &beside).unwrap();
+        fs::hard_link(&from, &to).unwrap();
+        let cache = ThumbCache::photo_folders(0);
+        cache.copy_photos(&[(from.clone(), beside.clone()), (from.clone(), to.clone())]);
+        for path in [from, beside, to] {
+            assert_eq!(
+                destination(&path).unwrap().read(),
+                Some((256, b"encoded preview".to_vec()))
+            );
+        }
+    }
+
+    #[test]
+    fn stale_or_changed_copy_never_creates_a_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let next = tempfile::tempdir().unwrap();
+        let from = dir.path().join("original.jpg");
+        let to = next.path().join("copy.jpg");
+        let cache = ThumbCache::photo_folders(0);
+        put(&from, b"old");
+        fs::write(&to, b"different").unwrap();
+        cache.copy_photos(&[(from.clone(), to.clone())]);
+        fs::rename(&from, &to).unwrap();
+        fs::write(&from, b"changed").unwrap();
+        cache.copy_photos(&[(from, to)]);
+        assert!(!next.path().join(".photoview.db").exists());
     }
 
     #[test]

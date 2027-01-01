@@ -519,7 +519,10 @@ fn landed(settled: &SettledOp, created: &[PathBuf]) -> Vec<Arc<str>> {
 /// Which copy belongs to which source in a settled copy: each item's own target, and for the
 /// copies beside themselves, which the system named, the copies it reported making that are
 /// nobody else's ([`pair_copies`]).
-fn settled_copies(settled: &SettledOp, created: &[PathBuf]) -> Vec<(PathBuf, Option<PathBuf>)> {
+pub(super) fn settled_copies(
+    settled: &SettledOp,
+    created: &[PathBuf],
+) -> Vec<(PathBuf, Option<PathBuf>)> {
     use arke_core::path::key as path_key;
     let FileOp::Copy { dest, .. } = &settled.op else {
         return Vec::new();
@@ -873,6 +876,11 @@ impl JobEnv {
         {
             return Err(failed);
         }
+        // Only publish previews after optional verification has succeeded.
+        #[cfg(any(windows, target_os = "macos"))]
+        if !remote && matches!(settled.op, FileOp::Copy { .. }) {
+            super::thumbnail_cleanup::copied(crate::media::thumb_cache(), settled, &result, undo);
+        }
         result
     }
 
@@ -930,6 +938,10 @@ impl JobEnv {
             let (result, _) = self.perform_file_op(&settled, || {
                 (self.shell.file_op_elevated(&settled, self.owner, progress), None)
             });
+            #[cfg(any(windows, target_os = "macos"))]
+            if matches!(settled.op, FileOp::Copy { .. }) {
+                super::thumbnail_cleanup::copied(crate::media::thumb_cache(), &settled, &result, None);
+            }
             (result, Some(landed(&settled, &[])))
         }))
         .unwrap_or_else(|_| (Err(job_crashed()), None))

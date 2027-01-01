@@ -34,15 +34,18 @@ This writes a development build to `dist/Arke.app`. Set `ARKE_BUILD_PROFILE` to
 ## Photo thumbnails
 
 The modified macOS and Windows builds (2027-01-01) share PhotoView's SQLite
-file `.photoview.db` in each writable photo folder. The first generated photo
-thumbnail creates it. File name, byte size and modification time identify an
-image. Moving the folder preserves the cache. Read-only folders can still use
-existing previews. If the file is busy or unavailable, browsing continues in RAM.
+file `.photoview.db` in each writable photo folder. Arke creates the file when
+it first generates or copies a thumbnail. File name, byte size and modification
+time identify an image. Moving the folder preserves the cache. Read-only folders
+can still use existing previews. If the file is busy or unavailable, browsing
+continues in RAM.
 
 The old local thumbnail packs are left untouched. Other media and photo-wall
 metadata now stay in RAM. When Arke renames a photo, it changes the name in
 the database. When it moves a photo to another folder, it transfers the stored
 preview unchanged to the destination database. This also applies to undo.
+Copying a photo keeps its original preview and stores the same compressed
+bytes under the copy's actual name, including duplicates in the same folder.
 The size and modification time must still match. If a preview is missing,
 outdated or unavailable, the next request can generate one as usual. These
 optimizations apply to operations performed directly by Arke.
