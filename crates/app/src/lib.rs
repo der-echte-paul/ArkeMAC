@@ -299,6 +299,10 @@ pub fn run() -> std::process::ExitCode {
         return code;
     }
     let mut args = parse_args();
+    #[cfg(target_os = "macos")]
+    if args.page == Some(Page::RecycleBin) && platform::open_inaccessible_trash() {
+        return std::process::ExitCode::SUCCESS;
+    }
     // As the folder handler the shell hands over every folder, virtual ones included: what Arke
     // can't show goes to Explorer right away, before anything is initialized.
     // Not a place Arke wrote itself for a new window of its own (`instance::PLACE_ARG`).
@@ -775,7 +779,15 @@ fn app_main(mut args: Args) {
         let first_window_opened = if background {
             true
         } else if let Some((target, select)) = start_target {
-            open_target(cx, &services, target, &select, None)
+            #[cfg(target_os = "macos")]
+            let ask_empty = args.ask_empty_trash && target == arke_core::takeover::Target::RecycleBin;
+            #[cfg(not(target_os = "macos"))]
+            let ask_empty = false;
+            if ask_empty {
+                open_request::ask_empty_trash(cx, &services)
+            } else {
+                open_target(cx, &services, target, &select, None)
+            }
         } else {
             open_explorer(cx, &services, start_path, bench, started_at)
         };

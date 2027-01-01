@@ -67,7 +67,7 @@ impl Workspace {
     /// "Empty Recycle Bin" or "Restore all" from the sidebar row's menu (#679): asks as the page's
     /// own buttons do, once the whole bin is listed. The page asks when it is the one shown;
     /// otherwise the question comes over what is, which stays (#1057).
-    pub(super) fn ask_recycle_whole(
+    pub(crate) fn ask_recycle_whole(
         &mut self,
         job: crate::recycle_bin::Job,
         window: &mut Window,

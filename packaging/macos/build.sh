@@ -30,6 +30,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <plist version="1.0"><dict>
     <key>CFBundleName</key><string>Arke</string>
     <key>CFBundleIdentifier</key><string>local.arke.prototype</string>
+    <key>ArkeSupportsTrash</key><true/>
     <key>CFBundleExecutable</key><string>arke</string>
     <key>CFBundleIconFile</key><string>Arke.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>

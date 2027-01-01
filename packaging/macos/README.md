@@ -43,6 +43,26 @@ open -n -a Arke --args '--select-item=My App.app' --place /Applications
 Arke selects the entry when the directory loads. A plain `--place` opens the folder
 without a selection. Put `--place` last so older versions still open the folder.
 
+## Trash on macOS
+
+Open **Trash** from the sidebar, or use `open -n -a Arke --args --trash`. Arke
+shows the current user's Trash and readable bins on mounted local volumes.
+It skips Finder's housekeeping files. Select items to restore or permanently
+delete them. **Empty Trash** asks before removing the listed items. Newly
+arrived files are outside the confirmed selection.
+
+When Arke moves an item to the Trash and can identify it, it keeps its original
+path in the local `trash-origins` state directory. It discards the record after
+restoring or purging the item, or on a subsequent scan if Finder removed it.
+If any selected item lacks an original location, choose one destination folder
+for the selection. Existing files are never replaced. You can also use Finder's
+**Put Back** when Finder knows the original location.
+
+TopBar checks the bundle's `ArkeSupportsTrash` flag before using `--trash`
+or `--ask-empty-trash`. The latter opens the regular confirmation dialog.
+If Arke cannot read the user's Trash, either launch opens Finder for manual
+management. Arke never deletes anything automatically on launch.
+
 ## Keep folder permissions across builds
 
 The local scripts look for `~/.config/arke-signing/sparkle-unlock`. To use

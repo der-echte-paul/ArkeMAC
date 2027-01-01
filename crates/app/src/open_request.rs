@@ -386,6 +386,18 @@ pub(crate) fn open_target(
     open_target_timed(cx, services, target, select, explorer_thread, None)
 }
 
+/// A launcher may request the same confirmation as the sidebar, never a silent purge.
+pub(crate) fn ask_empty_trash(cx: &mut App, services: &Services) -> bool {
+    let Some(window) = open_target_in(cx, services, Target::RecycleBin, &[], None, None) else {
+        return false;
+    };
+    window
+        .update(cx, |ws, window, cx| {
+            ws.ask_recycle_whole(crate::recycle_bin::Job::Purge, window, cx);
+        })
+        .is_ok()
+}
+
 /// [`open_target`]; a window it opens for a request that arrived at `received` is timed from then
 /// in the log.
 fn open_target_timed(

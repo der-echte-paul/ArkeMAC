@@ -45,6 +45,9 @@ pub(crate) struct Args {
     /// Exact entry name for a macOS “Show in folder” launch with `--place`.
     #[cfg(target_os = "macos")]
     select_item: Option<String>,
+    /// Show the regular Empty Trash confirmation after opening the page.
+    #[cfg(target_os = "macos")]
+    pub(crate) ask_empty_trash: bool,
     /// Search the whole computer for this text in the window that opens (`--search <text>`)
     pub(crate) search: Option<String>,
     /// Started by COM for the folder verbs (`-Embedding`, `platform/windows/folder_com.rs`): like
@@ -108,6 +111,8 @@ pub(crate) fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) 
         own_place: false,
         #[cfg(target_os = "macos")]
         select_item: None,
+        #[cfg(target_os = "macos")]
+        ask_empty_trash: false,
         search: None,
         embedding: false,
         from_setup: false,
@@ -138,6 +143,13 @@ pub(crate) fn parse_args_from(mut it: impl Iterator<Item = std::ffi::OsString>) 
             Some(flag) if let Some(name) = flag.strip_prefix("--select-item=") => {
                 args.select_item = (!matches!(name, "" | "." | "..") && !name.contains('/'))
                     .then(|| name.to_owned());
+            }
+            #[cfg(target_os = "macos")]
+            Some(flag @ ("--trash" | "--ask-empty-trash")) => {
+                args.page = Some(Page::RecycleBin);
+                args.ask_empty_trash = flag == "--ask-empty-trash";
+                // The resident protocol has no request for a confirmation.
+                args.resident = false;
             }
             Some(PLACE_ARG) => {
                 if let Some(place) = it.next() {
@@ -258,6 +270,21 @@ mod arg_tests {
 
     fn parse(args: &[&str]) -> Args {
         parse_args_from(args.iter().map(std::ffi::OsString::from))
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn trash_flags_open_the_page_and_only_explicitly_request_confirmation() {
+        for (flag, ask) in [("--trash", false), ("--ask-empty-trash", true)] {
+            let args = parse(&[flag]);
+            assert_eq!(
+                args.startup_target(),
+                Some((arke_core::takeover::Target::RecycleBin, vec![]))
+            );
+            assert_eq!(args.ask_empty_trash, ask);
+            assert!(args.path.is_none() && !args.resident);
+        }
+        assert!(!parse(&["--place", "--ask-empty-trash"]).ask_empty_trash);
     }
 
     #[cfg(target_os = "macos")]

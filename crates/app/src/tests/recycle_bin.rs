@@ -2857,3 +2857,52 @@ fn refresh_lists_the_bin_again_and_follows_a_new_drive(cx: &mut TestAppContext) 
         bin_rows(cx) == ["four.txt", "three.txt"]
     });
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn unknown_trash_origin_prompts_and_cancel_keeps_the_item(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    let mut item = bin_item('C', "report.txt", 10);
+    item.from.clear();
+    *shell.recycled.lock() = vec![item];
+    let (_, cx) = open_bin_page(cx, &shell);
+    wait_screen(cx, "listed", |cx| bin_rows(cx) == ["report.txt"]);
+    click_row(cx, "report.txt");
+    press(cx, &t!("recycle.restore"));
+    cx.simulate_path_prompt_response(|_| None);
+    cx.run_until_parked();
+    assert!(shell.undone.lock().is_empty());
+    press(cx, &t!("recycle.restore"));
+    cx.simulate_path_prompt_response(|options| {
+        assert!(options.directories && !options.files && !options.multiple);
+        Some(vec![PathBuf::from("/destination")])
+    });
+    wait_screen(cx, "restored", |_| !shell.undone.lock().is_empty());
+    assert_eq!(
+        *shell.undone.lock(),
+        [put_back(&["report.txt"], "/destination")]
+    );
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn launcher_empty_request_shows_confirmation_before_any_purge(cx: &mut TestAppContext) {
+    let shell = Arc::new(FakeShell::default());
+    *shell.recycled.lock() = vec![bin_item('C', "keep.txt", 10)];
+    let fs = FakeFs::new();
+    let mut services = super::open_ahead::app(cx, &fs, |_| {});
+    services.shell = shell.clone();
+    assert!(cx.update(|cx| crate::open_request::ask_empty_trash(cx, &services)));
+    let window = cx
+        .windows()
+        .into_iter()
+        .find(|w| w.downcast::<Workspace>().is_some())
+        .unwrap();
+    let cx = &mut VisualTestContext::from_window(window, cx);
+    read_bin(cx);
+    wait_screen(cx, "confirm before emptying", asking);
+    assert!(shell.purged.lock().is_empty());
+    answer(cx, false);
+    assert!(shell.purged.lock().is_empty());
+    assert_eq!(shell.recycled.lock().len(), 1);
+}

@@ -14,7 +14,7 @@ use crate::instance::OpenRequest;
 use crate::settings::{Settings, SettingsStore};
 
 /// The app with no window yet, its settings read; each request opens a window of its own.
-fn app(cx: &mut TestAppContext, fs: &Arc<FakeFs>, f: impl FnOnce(&mut Settings)) -> Services {
+pub(super) fn app(cx: &mut TestAppContext, fs: &Arc<FakeFs>, f: impl FnOnce(&mut Settings)) -> Services {
     arke_core::fs::mark_ui_thread();
     rust_i18n::set_locale("en");
     cx.executor().allow_parking();
