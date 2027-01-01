@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Auto-update: look on GitHub Releases (`build_info::RELEASES_REPO`) for a newer version, download
-//! the single exe, swap it in and restart.
+//! Automatic updates from GitHub Releases or the signed Windows feeds in `update_gitlab.rs`.
+//! A portable Windows copy replaces its exe. An installed copy runs the matching setup.
 //!
 //! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. Versions
 //!   compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
@@ -277,6 +277,10 @@ fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Op
 
 /// Check once (background thread): `Ok(None)` means up to date.
 pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
+    if build_info::GITLAB_WINDOWS {
+        let current = Version::parse(build_info::VERSION).ok_or(UpdateError::BadVersion)?;
+        return crate::update_gitlab::check(channel, &current);
+    }
     let repo = build_info::RELEASES_REPO;
     if repo.is_empty() {
         return Err(UpdateError::NoSource);
@@ -334,9 +338,11 @@ pub(crate) fn signed_text(url: &str, asset: &str, version: &str) -> Result<Strin
     Ok(text)
 }
 
-/// GETs `url` (a GitHub address) through the update route (`update_route.rs`), or from GitHub
-/// directly when that fails.
-fn routed_text(url: &str, headers: &[&str]) -> Result<String, crate::platform::http::HttpError> {
+/// GETs a release URL through the configured update route, then directly on failure.
+pub(crate) fn routed_text(
+    url: &str,
+    headers: &[&str],
+) -> Result<String, crate::platform::http::HttpError> {
     crate::update_route::fetch(url, |url, proxy| {
         crate::platform::http::get_text_via(url, headers, proxy)
     })
@@ -1832,7 +1838,7 @@ pub(crate) fn channel_changed(channel: Channel, cx: &mut App) {
         .read(cx)
         .settings
         .update_auto;
-    let can_check = auto && !build_info::RELEASES_REPO.is_empty() && package_manager().is_none();
+    let can_check = auto && build_info::HAS_UPDATES && package_manager().is_none();
     // A background download the new channel doesn't offer is dropped; one it does stays.
     if crate::update_quiet::channel_changed(channel, cx) {
         if can_check {
@@ -1889,8 +1895,7 @@ pub(crate) fn auto_check(cx: &mut App) {
         .read(cx)
         .settings
         .clone();
-    if !settings.update_auto || build_info::RELEASES_REPO.is_empty() || package_manager().is_some()
-    {
+    if !settings.update_auto || !build_info::HAS_UPDATES || package_manager().is_some() {
         return;
     }
     if check_due(settings.update_checked, unix_now()) {

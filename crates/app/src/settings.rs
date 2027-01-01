@@ -2353,6 +2353,9 @@ impl Settings {
 
     pub(crate) fn update_channel(&self) -> crate::build_info::Channel {
         self.update_channel_choice
+            .filter(|channel| {
+                !crate::build_info::GITLAB_WINDOWS || *channel != crate::build_info::Channel::Rc
+            })
             .or_else(crate::build_info::built_channel)
             .unwrap_or_default()
     }

@@ -40,6 +40,9 @@ pub(crate) fn verify(
     asset: &str,
     version: &str,
 ) -> Result<(), SigError> {
+    if crate::build_info::GITLAB_WINDOWS {
+        return crate::update_gitlab::verify(data, signature, asset, version);
+    }
     verify_with(&KEYS, data, signature, asset, version)
 }
 

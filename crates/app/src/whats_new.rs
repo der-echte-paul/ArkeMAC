@@ -210,6 +210,9 @@ fn localized_changelog_asset(lang: &str, version: &str) -> Option<String> {
 /// release from before the notes were signed). Blocks on the network: background thread.
 #[cfg(not(test))]
 pub(crate) fn fetch_localized_changelog(lang: &str, version: &str) -> Option<String> {
+    if build_info::GITLAB_WINDOWS {
+        return None;
+    }
     let asset = localized_changelog_asset(lang, version)?;
     let url = format!(
         "https://github.com/{}/releases/download/v{version}/{asset}",

@@ -115,7 +115,7 @@ pub(crate) trait Host: Send + Sync {
     fn can_update(&self) -> bool;
     /// Whether this build was given a releases repo to look for updates in.
     fn has_source(&self) -> bool {
-        !build_info::RELEASES_REPO.is_empty()
+        build_info::HAS_UPDATES
     }
     /// Downloads `release` off the UI thread at low priority, continuing a partial download, and
     /// reports on `tx`; stops once `stop` is set.
@@ -154,6 +154,8 @@ pub(crate) fn host(cx: &App) -> Arc<dyn Host> {
 
 #[cfg(test)]
 pub(crate) fn set_host_for_test(host: Arc<dyn Host>, cx: &mut App) {
+    // A previous fake app may have quit without running its shutdown hook.
+    QUIT_REASON.store(0, Ordering::Relaxed);
     cx.set_global(HostGlobal(host));
 }
 
@@ -952,7 +954,7 @@ impl Host for RealHost {
     }
 
     fn can_update(&self) -> bool {
-        !build_info::RELEASES_REPO.is_empty() && update::package_manager().is_none()
+        build_info::HAS_UPDATES && update::package_manager().is_none()
     }
 
     fn download(&self, release: Release, stop: Arc<AtomicBool>, tx: flume::Sender<Report>) {
