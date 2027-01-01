@@ -312,6 +312,8 @@ mod tests {
 
     fn item(now: &str, name: &str, size: u64) -> BinItem {
         BinItem::from(RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: now.to_owned(),
             name: name.to_owned(),
             from: "o".into(),

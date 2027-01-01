@@ -743,6 +743,9 @@ pub enum ClipboardData {
 /// An item in the Recycle Bin.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecycledItem {
+    /// macOS reuses Trash names. Check device, inode and change time before acting.
+    #[cfg(target_os = "macos")]
+    pub file_id: (u64, u64, i64, i64),
     /// Physical location inside the Recycle Bin; restore and purge identify the item by it.
     pub now: String,
     /// Original name.

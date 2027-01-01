@@ -83,7 +83,14 @@ impl RecycleBin {
     fn menu_picks(&self) -> Vec<MenuPick> {
         let one = self.selection.len() == 1;
         let mut picks = vec![MenuPick::Restore];
-        picks.extend(one.then_some(MenuPick::Origin));
+        if one
+            && self
+                .chosen_from_cursor()
+                .next()
+                .is_some_and(|item| !item.from.as_os_str().is_empty())
+        {
+            picks.push(MenuPick::Origin);
+        }
         picks.extend([MenuPick::Cut, MenuPick::Purge]);
         picks
     }

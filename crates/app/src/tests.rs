@@ -3219,6 +3219,8 @@ fn open_recycle_page<'a>(
         .iter()
         .enumerate()
         .map(|(ix, name)| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
             name: (*name).to_owned(),
             from: PathBuf::from(r"C:\o"),

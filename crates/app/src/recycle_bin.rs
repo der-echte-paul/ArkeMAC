@@ -430,6 +430,10 @@ impl Outside {
 /// doesn't count.
 fn names_a_bin_change(event: &WatchEvent) -> bool {
     match event {
+        // macOS watches only the actual Trash folders, with ordinary file names.
+        #[cfg(target_os = "macos")]
+        WatchEvent::Changed(_) => true,
+        #[cfg(not(target_os = "macos"))]
         WatchEvent::Changed(paths) => paths.iter().any(|path| {
             path.file_name()
                 .and_then(|name| name.to_str())
@@ -1255,7 +1259,9 @@ impl RecycleBin {
     }
 
     fn open_origin(&mut self, cx: &mut Context<Self>) {
-        if let Some(item) = self.chosen().into_iter().next() {
+        if let Some(item) = self.chosen().into_iter().next()
+            && !item.from.as_os_str().is_empty()
+        {
             cx.emit(RecycleEvent::OpenFolder(item.from));
         }
         cx.notify();
@@ -1275,6 +1281,29 @@ impl RecycleBin {
         cx: &mut Context<Self>,
     ) {
         if items.is_empty() || Self::busy(cx).is_some() {
+            return;
+        }
+        // Finder does not publish an original path for arbitrary Trash items.
+        // Ask where to put this selection instead of moving it into the cwd.
+        #[cfg(target_os = "macos")]
+        if job == Job::Restore
+            && to.is_none()
+            && items.iter().any(|i| i.from.as_os_str().is_empty())
+        {
+            let choice = cx.prompt_for_paths(gpui::PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some(t!("recycle.restore").into_owned().into()),
+            });
+            cx.spawn(async move |this, cx| {
+                if let Ok(Ok(Some(mut paths))) = choice.await
+                    && let Some(dest) = paths.pop()
+                {
+                    let _ = this.update(cx, |page, cx| page.restore_to(items, dest, cx));
+                }
+            })
+            .detach();
             return;
         }
         self.notice = None;
@@ -2141,6 +2170,8 @@ mod tests {
 
     fn item(name: &str) -> RecycledItem {
         RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
             name: name.to_owned(),
             from: PathBuf::from(r"C:\o"),

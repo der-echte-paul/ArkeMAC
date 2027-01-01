@@ -103,6 +103,8 @@ fn restored_items_are_undone_only_where_they_were_new(cx: &mut TestAppContext) {
     let (dir, view, cx) = open(cx, &shell, &[]);
     let paste = |cx: &mut VisualTestContext, name: &str| {
         let item = RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!("no-bin-here/{name}"),
             name: name.to_owned(),
             from: PathBuf::from("elsewhere"),

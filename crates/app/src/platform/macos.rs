@@ -64,6 +64,7 @@ pub(super) mod clipboard;
 pub(super) mod cloud;
 pub(super) mod dates;
 pub(super) mod file_ops;
+pub(super) mod trash;
 pub(super) mod native;
 pub(crate) mod smb;
 pub(crate) mod permissions;

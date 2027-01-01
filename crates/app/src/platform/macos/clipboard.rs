@@ -76,6 +76,23 @@ pub(crate) fn set(files: &ClipboardFiles) -> Result<u32, ShellError> {
 pub(crate) fn get() -> Result<Option<(ClipboardFiles, u32)>, ShellError> {
     autoreleasepool(|_| read(&NSPasteboard::generalPasteboard()))
 }
+pub(crate) fn set_text(text: &str) -> Result<(), ShellError> {
+    autoreleasepool(|_| {
+        let board = NSPasteboard::generalPasteboard();
+        let mut cut = CUT.lock();
+        *cut = None;
+        board.clearContents();
+        if board.setString_forType(
+            &objc2_foundation::NSString::from_str(text),
+            ns_string!("public.utf8-plain-text"),
+        ) {
+            Ok(())
+        } else {
+            Err(failed())
+        }
+    })
+}
+
 pub(crate) fn seq() -> u32 {
     autoreleasepool(|_| NSPasteboard::generalPasteboard().changeCount() as u32)
 }

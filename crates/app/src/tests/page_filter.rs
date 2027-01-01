@@ -14,6 +14,8 @@ use crate::page_filter::{FilterItems, FilterPage, FilterTarget, ItemFilter, Sear
 
 fn recycled(name: &str, from: &str, secs: u64) -> crate::shell::RecycledItem {
     crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
         name: name.to_owned(),
         from: PathBuf::from(from),

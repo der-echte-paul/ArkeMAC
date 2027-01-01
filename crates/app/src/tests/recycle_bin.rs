@@ -317,6 +317,8 @@ fn recycle_bin_page_restores_and_purges(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
     let item = |name: &str, secs: u64, size: u64| crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
         name: name.to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -620,6 +622,8 @@ fn the_bins_columns_can_be_resized(cx: &mut TestAppContext) {
     use gpui::{Modifiers, MouseButton, point, px};
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = vec![crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: r"C:\$Recycle.Bin\S-1\$R000001".to_owned(),
         name: "a.txt".to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -691,6 +695,8 @@ fn the_bins_columns_fit_their_content(cx: &mut TestAppContext) {
             .iter()
             .zip(1u64..)
             .map(|(from, n)| crate::shell::RecycledItem {
+                #[cfg(target_os = "macos")]
+                file_id: (0, 0, 0, 0),
                 now: format!("C:/$Recycle.Bin/S-1/$R{n}"),
                 name: format!("{names}{n}.txt"),
                 from: PathBuf::from(from),
@@ -807,6 +813,8 @@ fn the_bins_original_location_column_never_drags_itself_away(cx: &mut TestAppCon
     use gpui::{Modifiers, MouseButton, point, px};
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = vec![crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: r"C:\$Recycle.Bin\S-1\$R000001".to_owned(),
         name: "a.txt".to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -904,6 +912,8 @@ fn a_big_bin_shows_its_first_items_while_the_rest_is_read(cx: &mut TestAppContex
         .map(|ix| {
             let folder = ix % 10 == 0;
             crate::shell::RecycledItem {
+                #[cfg(target_os = "macos")]
+                file_id: (0, 0, 0, 0),
                 now: format!(r"C:\$Recycle.Bin\S-1\$R{ix:06}"),
                 name: if folder {
                     format!("folder {ix}")
@@ -977,6 +987,8 @@ fn a_bin_that_cant_be_listed_says_why_instead_of_loading(cx: &mut TestAppContext
 
     // Part of it read.
     let item = |name: &str, secs: u64| crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
         name: name.to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -1023,6 +1035,8 @@ fn the_bin_menu_works_from_the_keyboard(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
     let item = |name: &str, secs: u64| crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
         name: name.to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -1120,6 +1134,8 @@ fn the_bin_opened_from_outside_has_the_keyboard(cx: &mut TestAppContext) {
     fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = vec![crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: r"C:\$Recycle.Bin\S-1\$Rold.txt".to_owned(),
         name: "old.txt".to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -1203,6 +1219,8 @@ fn a_marquee_takes_the_bin_rows_under_it(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = (1..=ITEMS)
         .map(|n| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{n}"),
             name: format!("f{n:03}.txt"),
             from: PathBuf::from(r"C:\o"),
@@ -1257,6 +1275,8 @@ fn the_recycle_bin_selects_with_a_marquee(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = (1..=5u64)
         .map(|n| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{n}"),
             name: format!("f{n}.txt"),
             from: PathBuf::from(r"C:\o"),
@@ -1342,6 +1362,8 @@ fn the_bin_selects_items_not_rows(cx: &mut TestAppContext) {
         (4, 75, "last"),
     ]
     .map(|(id, secs, dir)| crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: at(id),
         name: "same.txt".to_owned(),
         from: PathBuf::from(r"C:\o").join(dir),
@@ -1420,6 +1442,8 @@ fn the_bin_says_how_large_the_selection_is(cx: &mut TestAppContext) {
     // Newest first, the rows are 0 to 5, each twice as large as the one before.
     *shell.recycled.lock() = (0..6u64)
         .map(|row| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!("C:/$Recycle.Bin/S-1/$R{row}"),
             name: format!("{} {row}.txt", if row < 2 { "one" } else { "two" }),
             from: PathBuf::from("C:/o"),
@@ -1484,6 +1508,8 @@ fn typing_in_the_bin_goes_to_a_name(cx: &mut TestAppContext) {
     .iter()
     .zip(1u64..)
     .map(|(name, n)| crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: format!(r"C:\$Recycle.Bin\S-1\$R{n}"),
         name: (*name).to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -1636,6 +1662,8 @@ fn the_bin_shows_icons_and_keeps_its_view(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = (1..=TOTAL as u64)
         .map(|n| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{n:02}"),
             name: format!("f{n:02}.txt"),
             from: PathBuf::from(r"C:\o"),
@@ -1751,6 +1779,8 @@ fn the_bins_icons_are_sorted_from_the_sort_button(cx: &mut TestAppContext) {
     // Newest first b, a, c; by name a, b, c; largest first a, c, b.
     *shell.recycled.lock() = [("a.txt", 2, 9), ("b.txt", 3, 1), ("c.txt", 1, 5)]
         .map(|(name, deleted, size)| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
             name: name.to_owned(),
             from: PathBuf::from(r"C:\o"),
@@ -1839,6 +1869,8 @@ fn home_end_and_page_keys_move_through_the_bin(cx: &mut TestAppContext) {
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = (0..TOTAL)
         .map(|ix| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{ix:02}"),
             name: format!("f{ix:02}.txt"),
             from: PathBuf::from(r"C:\o"),
@@ -2024,6 +2056,8 @@ fn the_bin_menu_acts_on_what_it_was_opened_for(cx: &mut TestAppContext) {
     let rows = super::side_menus::labels(cx).expect("the menu is open");
 
     let newer = crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: r"C:\$Recycle.Bin\S-1\$Rnew.txt".to_owned(),
         name: "new.txt".to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -2199,6 +2233,8 @@ fn bin_items_cut_and_pasted_into_a_folder_are_restored_there(cx: &mut TestAppCon
         .iter()
         .enumerate()
         .map(|(ix, name)| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
             name: (*name).to_owned(),
             from: PathBuf::from(r"C:\o"),
@@ -2269,6 +2305,8 @@ fn the_sidebars_recycle_bin_menu_empties_and_restores_all_after_asking(cx: &mut 
         .iter()
         .enumerate()
         .map(|(ix, name)| crate::shell::RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1\$R{name}"),
             name: (*name).to_owned(),
             from: PathBuf::from(r"C:\o"),
@@ -2516,6 +2554,8 @@ fn the_bins_columns_never_overlap_in_a_narrow_window(cx: &mut TestAppContext) {
     use gpui::px;
     let shell = Arc::new(FakeShell::default());
     *shell.recycled.lock() = vec![crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: r"C:\$Recycle.Bin\S-1\$R000001".to_owned(),
         name: "a-rather-long-file-name.txt".to_owned(),
         from: PathBuf::from(r"C:\o\a\deep\folder"),
@@ -2583,6 +2623,8 @@ fn a_file_recycled_while_the_bin_is_open_appears_in_it(cx: &mut TestAppContext) 
 
     // The fake bin gets the file as the real one would, then the delete runs in the folder's tab.
     *shell.recycled.lock() = vec![crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: r"C:\$Recycle.Bin\S-1\$Ra.txt".to_owned(),
         name: "a.txt".to_owned(),
         from: PathBuf::from(r"C:\o"),
@@ -2598,6 +2640,8 @@ fn a_file_recycled_while_the_bin_is_open_appears_in_it(cx: &mut TestAppContext) 
 /// An item in the fake bin of the drive `drive`, as the shell would list it.
 fn bin_item(drive: char, name: &str, secs: u64) -> crate::shell::RecycledItem {
     crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: format!(r"{drive}:\$Recycle.Bin\S-1\$R{name}"),
         name: name.to_owned(),
         from: PathBuf::from(r"C:\o"),

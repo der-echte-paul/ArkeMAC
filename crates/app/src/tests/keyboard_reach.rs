@@ -284,6 +284,8 @@ fn fixture(cx: &mut TestAppContext) -> (Entity<Workspace>, &mut VisualTestContex
         },
     });
     *shell.recycled.lock() = vec![crate::shell::RecycledItem {
+        #[cfg(target_os = "macos")]
+        file_id: (0, 0, 0, 0),
         now: r"C:\$Recycle.Bin\S-1\$Rold.txt".to_owned(),
         name: "old.txt".to_owned(),
         from: PathBuf::from(r"C:\w"),

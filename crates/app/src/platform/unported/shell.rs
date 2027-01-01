@@ -203,6 +203,52 @@ impl Shell for SystemShell {
     }
 
     #[cfg(target_os = "macos")]
+    fn recycle_bin_watch_dirs(&self) -> Vec<PathBuf> {
+        macos::trash::watch_dirs()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn recycle_bin_holds_any(&self) -> bool {
+        macos::trash::occupied()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn recycle_bin(
+        &self,
+        found: &mut dyn FnMut(Vec<crate::shell::RecycledItem>) -> bool,
+    ) -> Result<usize, ShellError> {
+        macos::trash::list(found)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn recycle_restore(
+        &self,
+        items: &[crate::shell::RecycledItem],
+        _: Option<WindowRef>,
+    ) -> Result<OpOutcome, ShellError> {
+        macos::trash::run(items, None, None)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn recycle_restore_to(
+        &self,
+        items: &[crate::shell::RecycledItem],
+        dest: &Path,
+        _: Option<WindowRef>,
+    ) -> Result<OpOutcome, ShellError> {
+        macos::trash::run(items, Some(dest), None)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn recycle_purge(
+        &self,
+        items: &[crate::shell::RecycledItem],
+        progress: &OpProgress,
+    ) -> Result<OpOutcome, ShellError> {
+        macos::trash::run(items, None, Some(progress))
+    }
+
+    #[cfg(target_os = "macos")]
     fn set_clipboard_files(&self, files: &ClipboardFiles) -> Result<u32, ShellError> {
         macos::clipboard::set(files)
     }
@@ -312,6 +358,12 @@ impl Shell for SystemShell {
 
     fn release_shell_menu(&self, _session: u64) {}
 
+    #[cfg(target_os = "macos")]
+    fn set_clipboard_text(&self, text: &str) -> Result<(), ShellError> {
+        macos::clipboard::set_text(text)
+    }
+
+    #[cfg(not(target_os = "macos"))]
     fn set_clipboard_text(&self, _text: &str) -> Result<(), ShellError> {
         Err(ShellError::Unsupported)
     }

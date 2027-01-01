@@ -40,6 +40,8 @@ pub(super) struct BinItem(Arc<Stored>);
 pub(super) struct Stored {
     /// Where it is in the bin: what restore and purge know it by, and the selection.
     pub(super) now: Arc<str>,
+    #[cfg(target_os = "macos")]
+    file_id: (u64, u64, i64, i64),
     /// Original name.
     pub(super) name: Arc<str>,
     /// Original folder.
@@ -56,6 +58,8 @@ impl From<RecycledItem> for BinItem {
     fn from(item: RecycledItem) -> Self {
         Self(Arc::new(Stored {
             now: item.now.into(),
+            #[cfg(target_os = "macos")]
+            file_id: item.file_id,
             name: item.name.into(),
             from: item.from,
             deleted: item.deleted,
@@ -77,6 +81,8 @@ impl BinItem {
     /// The item, for what restores, deletes or carries it.
     pub(super) fn whole(&self) -> RecycledItem {
         RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: self.file_id,
             now: self.now.to_string(),
             name: self.name.to_string(),
             from: self.from.clone(),
@@ -317,7 +323,7 @@ impl RecycleBin {
 
     /// The items selected, looked for from the cursor on in both directions until all are found:
     /// they are mostly around it, and a big bin is long.
-    fn chosen_from_cursor(&self) -> impl Iterator<Item = &BinItem> {
+    pub(super) fn chosen_from_cursor(&self) -> impl Iterator<Item = &BinItem> {
         let at = self.cursor.unwrap_or(0);
         (0..self.row_count())
             .flat_map(move |step| [at.checked_add(step), at.checked_sub(step + 1)])

@@ -324,7 +324,10 @@ fn main() {
         println!("cargo:rerun-if-changed={access}");
         let smb = "src/platform/macos/smb.m";
         println!("cargo:rerun-if-changed={smb}");
+        let trash = "src/platform/macos/trash.m";
+        println!("cargo:rerun-if-changed={trash}");
         let mut native = cc::Build::new();
+        native.file(trash);
         native.file(source).file(access).file(smb).flag("-fobjc-arc");
         println!("cargo:rerun-if-env-changed=ARKE_SPARKLE_DIR");
         if let Ok(dir) = std::env::var("ARKE_SPARKLE_DIR") {

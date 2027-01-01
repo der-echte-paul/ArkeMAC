@@ -312,6 +312,8 @@ mod tests {
 
     fn item(tag: &str, name: &str) -> RecycledItem {
         RecycledItem {
+            #[cfg(target_os = "macos")]
+            file_id: (0, 0, 0, 0),
             now: format!(r"C:\$Recycle.Bin\S-1-5-21-1\$R{tag}"),
             name: name.to_owned(),
             from: PathBuf::from(FROM),

@@ -108,6 +108,22 @@ fn restore_parent(session: &mut Session, parent: &Path) -> Result<(), ShellError
     Ok(())
 }
 
+// Restore without elevation or overwrite. FileManager also handles cross-volume moves.
+pub(super) fn restore_trashed(source: &Path, target: &Path) -> Result<(), ShellError> {
+    let parent = target.parent().ok_or_else(invalid)?;
+    fs::create_dir_all(parent)?;
+    if fs::symlink_metadata(source)?.is_dir()
+        && parent.canonicalize()?.starts_with(source.canonicalize()?)
+    {
+        return Err(invalid());
+    }
+    autoreleasepool(|_| {
+        NSFileManager::defaultManager()
+            .moveItemAtURL_toURL_error(&*url(source)?, &*url(target)?)
+            .map_err(error)
+    })
+}
+
 fn native_trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
     let mut result = None;
     let status = NSFileManager::defaultManager()
@@ -129,6 +145,12 @@ fn trash_selection<'a>(
     mut attempt: impl FnMut(&Path) -> Result<Option<PathBuf>, ShellError>,
     finder: impl FnOnce(&[&Path]) -> Result<Vec<Option<PathBuf>>, ShellError>,
 ) -> Result<OpOutcome, ShellError> {
+    let mut completed = |source: &Path, now: Option<PathBuf>| {
+        if let Some(path) = &now {
+            super::trash::remember(source, path);
+        }
+        completed(source, now)
+    };
     let mut denied = Vec::new();
     let cancelled = || {
         progress.wait_if_paused();
