@@ -759,8 +759,9 @@ impl JobEnv {
         if let Some(turn) = &turn {
             turn.makes(&settled);
         }
-        let (result, undo) = self.shell.file_op_settled(&settled, self.owner, progress);
-        self.after_file_op(&settled, &result, undo.as_ref());
+        let (result, undo) = self.perform_file_op(&settled, || {
+            self.shell.file_op_settled(&settled, self.owner, progress)
+        });
         let result = self.verified(&settled, remote, result, undo.as_ref(), progress);
         // Looked into only when items failed: nothing more to do otherwise.
         let reruns = match &result {
@@ -832,22 +833,25 @@ impl JobEnv {
         op: &FileOp,
         progress: &Arc<OpProgress>,
     ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
-        let (result, undo) = self.shell.file_op_tracked(op, self.owner, progress);
-        self.after_file_op(&SettledOp::plain(op.clone()), &result, undo.as_ref());
-        (result, undo)
+        self.perform_file_op(&SettledOp::plain(op.clone()), || {
+            self.shell.file_op_tracked(op, self.owner, progress)
+        })
     }
 
-    /// Update tags and remove obsolete photo thumbnails after a file operation.
-    fn after_file_op(
+    /// Keep a move's previews until the worker knows where the files landed.
+    fn perform_file_op(
         &self,
         op: &SettledOp,
-        result: &Result<OpOutcome, ShellError>,
-        undo: Option<&Undo>,
-    ) {
-        let copies = |created: &[PathBuf]| settled_copies(op, created);
-        self.tags.done(op, result, undo, copies);
+        run: impl FnOnce() -> (Result<OpOutcome, ShellError>, Option<Undo>),
+    ) -> (Result<OpOutcome, ShellError>, Option<Undo>) {
         #[cfg(any(windows, target_os = "macos"))]
-        super::thumbnail_cleanup::after(&op.op);
+        let held = super::thumbnail_cleanup::before(op);
+        let (result, undo) = run();
+        let copies = |created: &[PathBuf]| settled_copies(op, created);
+        self.tags.done(op, &result, undo.as_ref(), copies);
+        #[cfg(any(windows, target_os = "macos"))]
+        super::thumbnail_cleanup::after(held, op, &result, undo.as_ref());
+        (result, undo)
     }
 
     /// `result` of a settled copy, with the copies read back and compared with their sources
@@ -886,8 +890,9 @@ impl JobEnv {
             };
             turn.makes(settled);
             let remote = op_paths(&settled.op).iter().any(|p| off_disk(p));
-            let (result, undo) = self.shell.file_op_settled(settled, self.owner, progress);
-            self.after_file_op(settled, &result, undo.as_ref());
+            let (result, undo) = self.perform_file_op(settled, || {
+                self.shell.file_op_settled(settled, self.owner, progress)
+            });
             let result = self.verified(settled, remote, result, undo.as_ref(), progress);
             (result, undo)
         }))
@@ -922,8 +927,9 @@ impl JobEnv {
                 Names::Ask(_) => SettledOp::plain(op.clone()),
             };
             turn.makes(&settled);
-            let result = self.shell.file_op_elevated(&settled, self.owner, progress);
-            self.after_file_op(&settled, &result, None);
+            let (result, _) = self.perform_file_op(&settled, || {
+                (self.shell.file_op_elevated(&settled, self.owner, progress), None)
+            });
             (result, Some(landed(&settled, &[])))
         }))
         .unwrap_or_else(|_| (Err(job_crashed()), None))
@@ -941,8 +947,9 @@ impl JobEnv {
                 Ok(settled) => settled,
                 Err(outcome) => return Ok(outcome),
             };
-            let (result, undo) = self.shell.file_op_settled(&settled, self.owner, progress);
-            self.after_file_op(&settled, &result, undo.as_ref());
+            let (result, _) = self.perform_file_op(&settled, || {
+                self.shell.file_op_settled(&settled, self.owner, progress)
+            });
             result
         }))
         .unwrap_or_else(|_| Err(job_crashed()))
@@ -991,10 +998,12 @@ impl JobEnv {
                 Ok(turn) => turn,
                 Err(outcome) => return Ok(outcome),
             };
+            #[cfg(any(windows, target_os = "macos"))]
+            let held = arke_core::thumb_cache::PhotoMoves::hold(sources.iter().map(PathBuf::as_path));
             let result = self.shell.undo_tracked(undo, self.owner, progress);
             self.tags.undone(undo, &result);
             #[cfg(any(windows, target_os = "macos"))]
-            super::thumbnail_cleanup::undone(undo);
+            super::thumbnail_cleanup::undone(held, undo, &result);
             result
         }))
         .unwrap_or_else(|_| Err(job_crashed()))

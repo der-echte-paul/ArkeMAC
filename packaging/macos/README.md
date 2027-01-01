@@ -40,9 +40,15 @@ image. Moving the folder preserves the cache. Read-only folders can still use
 existing previews. If the file is busy or unavailable, browsing continues in RAM.
 
 The old local thumbnail packs are left untouched. Other media and photo-wall
-metadata now stay in RAM. Arke removes previews when photos leave a folder
-through a move, rename or deletion. Both apps check for missing originals on
-opening a folder, including after external changes or a busy database. A hidden
+metadata now stay in RAM. When Arke renames a photo, it changes the name in
+the database. When it moves a photo to another folder, it transfers the stored
+preview unchanged to the destination database. This also applies to undo.
+The size and modification time must still match. If a preview is missing,
+outdated or unavailable, the next request can generate one as usual. These
+optimizations apply to operations performed directly by Arke.
+
+Arke removes previews of deleted files. Both apps check for missing originals
+on opening a folder, including after external changes or a busy database. A hidden
 file still counts as present. Empty or substantially depleted databases are
 compacted when possible. Cleanup never creates a new database.
 To clear a folder's cache before sharing it, close both apps and remove its

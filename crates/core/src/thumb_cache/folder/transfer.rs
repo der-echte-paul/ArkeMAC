@@ -1,0 +1,230 @@
+// SPDX-License-Identifier: MIT OR Apache-2.0
+//! Arke's move handling for the PhotoView v1 schema. No image decoding.
+use super::{Access, Key, database_path, open};
+use crate::thumb_cache::ThumbCache;
+use parking_lot::Mutex;
+use rusqlite::{TransactionBehavior, params};
+use std::collections::{HashMap, HashSet};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
+
+// Watcher deltas may arrive before the operation reports the actual names.
+// Never hold a SQLite transaction or this mutex across a file operation.
+static MOVING: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Mutex::default);
+
+/// Protect the source entries until the file operation reports its result.
+#[must_use]
+pub struct PhotoMoves(HashSet<String>);
+
+impl PhotoMoves {
+    /// Called by the file-operation worker immediately before the shell call.
+    pub fn hold<'a>(sources: impl Iterator<Item = &'a Path>) -> Self {
+        let paths: HashSet<_> = sources
+            .filter(|p| p.is_absolute())
+            .map(crate::path::key)
+            .collect();
+        let mut active = MOVING.lock();
+        for path in &paths {
+            *active.entry(path.clone()).or_default() += 1;
+        }
+        drop(active);
+        Self(paths)
+    }
+}
+
+impl Drop for PhotoMoves {
+    fn drop(&mut self) {
+        let mut active = MOVING.lock();
+        for path in &self.0 {
+            if let Some(count) = active.get_mut(path) {
+                *count -= 1;
+                if *count == 0 {
+                    active.remove(path);
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn pending(path: &Path) -> bool {
+    let name = crate::path::key(path);
+    MOVING.lock().contains_key(&name)
+}
+
+impl ThumbCache {
+    /// Reuse matching previews at confirmed destinations, before pruning missing sources.
+    /// A miss or unavailable database never changes the file operation's result.
+    pub fn move_photos(&self, moved: &[(PathBuf, PathBuf)]) {
+        if !self.folders || moved.is_empty() {
+            return;
+        }
+        // A replaced file can have the same size and timestamp as its successor.
+        let changed: HashSet<_> = moved.iter().flat_map(|(a, b)| [a, b]).collect();
+        let mut memory = self.memory.lock();
+        memory.map.retain(|key, _| !changed.contains(&key.path));
+        memory.bytes = memory.map.values().map(|(bytes, _)| bytes.len()).sum();
+        drop(memory);
+        let mut renames: HashMap<&Path, Vec<(&Path, &Path)>> = HashMap::new();
+        for (from, to) in moved {
+            if from == to || !from.is_absolute() || !to.is_absolute() {
+                continue;
+            }
+            let Some(parent) = from.parent() else {
+                continue;
+            };
+            if Some(parent) == to.parent() {
+                renames.entry(parent).or_default().push((from, to));
+            } else {
+                let _ = across(from, to);
+            }
+        }
+        for (dir, pairs) in renames {
+            let _ = rename(dir, &pairs);
+        }
+    }
+}
+
+fn destination(to: &Path) -> Option<Key<'_>> {
+    let info = fs::symlink_metadata(to).ok()?;
+    if !info.is_file() {
+        return None;
+    }
+    Key::new(to, info.len(), info.modified().ok()?)
+}
+
+fn across(from: &Path, to: &Path) -> Option<()> {
+    // Compressed bytes are read only if the new file still matches the cached stamp.
+    // Open the target only on a hit. Never lock two databases at the same time.
+    if !from.parent()?.join(".photoview.db").is_file()
+        || !fs::symlink_metadata(from).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    {
+        return None;
+    }
+    let target = destination(to)?;
+    let source = Key {
+        path: from,
+        name: from.file_name()?.to_str()?,
+        database: database_path(from.parent()?)?,
+        ..target
+    };
+    let (px, image) = source.read()?;
+    target.write(px, &image)
+}
+
+fn rename(dir: &Path, pairs: &[(&Path, &Path)]) -> Option<()> {
+    let database = database_path(dir)?;
+    let mut db = open(&database, Access::Update)?;
+    let ready: Vec<_> = pairs
+        .iter()
+        .filter_map(|(from, to)| Some((from.file_name()?.to_str()?, destination(to)?)))
+        .collect();
+    if ready.is_empty() {
+        return Some(());
+    }
+
+    // Stage under unique non-text keys so cycles and chains cannot clobber
+    // the next source. The temporary keys are never visible to another reader.
+    let tx = db
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .ok()?;
+    tx.execute_batch("PRAGMA secure_delete=ON").ok()?;
+    let mut staged = Vec::new();
+    {
+        let mut stage = tx
+            .prepare(
+                "UPDATE thumbnails SET name=CAST(rowid AS BLOB)
+             WHERE name=? AND size=? AND modified=? RETURNING rowid",
+            )
+            .ok()?;
+        for (old, key) in ready {
+            if key.current() {
+                match stage.query_row(params![old, key.size, key.modified], |r| r.get::<_, i64>(0))
+                {
+                    Ok(id) => staged.push((id, key.name)),
+                    Err(rusqlite::Error::QueryReturnedNoRows) => {}
+                    Err(_) => return None,
+                }
+            }
+        }
+    }
+    {
+        let mut finish = tx
+            .prepare("UPDATE OR REPLACE thumbnails SET name=? WHERE rowid=?")
+            .ok()?;
+        for (id, name) in staged {
+            finish.execute(params![name, id]).ok()?;
+        }
+    }
+    tx.commit().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn put(path: &Path, image: &[u8]) {
+        fs::write(path, image).unwrap();
+        destination(path).unwrap().write(256, image).unwrap();
+    }
+
+    #[test]
+    fn swapping_two_names_preserves_both_original_blobs() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.jpg");
+        let b = dir.path().join("b.jpg");
+        let c = dir.path().join("tmp.jpg");
+        put(&a, b"one");
+        put(&b, b"second");
+        fs::rename(&a, &c).unwrap();
+        fs::rename(&b, &a).unwrap();
+        fs::rename(&c, &b).unwrap();
+        let cache = ThumbCache::photo_folders(0);
+        cache.move_photos(&[(a.clone(), b.clone()), (b.clone(), a.clone())]);
+        assert_eq!(
+            destination(&b).unwrap().read(),
+            Some((256, b"one".to_vec()))
+        );
+        assert_eq!(
+            destination(&a).unwrap().read(),
+            Some((256, b"second".to_vec()))
+        );
+    }
+
+    #[test]
+    fn move_reuses_bytes_but_never_an_outdated_record() {
+        let dir = tempfile::tempdir().unwrap();
+        let next = tempfile::tempdir().unwrap();
+        let cache = ThumbCache::photo_folders(0);
+        let from = dir.path().join("original.dng");
+        let to = next.path().join("elsewhere.dng");
+        put(&from, b"existing");
+        fs::rename(&from, &to).unwrap();
+        cache.move_photos(&[(from.clone(), to.clone())]);
+        assert_eq!(
+            destination(&to).unwrap().read(),
+            Some((256, b"existing".to_vec()))
+        );
+
+        let other = next.path().join("changed.dng");
+        put(&from, b"old");
+        fs::write(&from, b"edited").unwrap();
+        fs::rename(&from, &other).unwrap();
+        cache.move_photos(&[(from, other.clone())]);
+        assert!(destination(&other).unwrap().read().is_none());
+    }
+
+    #[test]
+    fn uncached_move_creates_no_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let next = tempfile::tempdir().unwrap();
+        let cache = ThumbCache::photo_folders(0);
+        let from = dir.path().join("original.dng");
+        let to = next.path().join("another.dng");
+        fs::write(&to, b"original").unwrap();
+        cache.move_photos(&[(from, to)]);
+        for folder in [dir, next] {
+            assert!(!folder.path().join(".photoview.db").exists());
+        }
+    }
+}

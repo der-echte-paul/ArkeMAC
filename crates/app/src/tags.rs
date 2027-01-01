@@ -133,7 +133,7 @@ fn without(paths: &[PathBuf], failed: &HashSet<PathBuf>) -> Vec<PathBuf> {
 /// What `op` did, by how it is undone, which lists what was done even when it was cancelled; by
 /// what it was asked where there is no undo (a drive without a Recycle Bin, as administrator)
 /// and it ran to its end.
-fn went(
+pub(crate) fn went(
     op: &SettledOp,
     result: &Result<OpOutcome, ShellError>,
     undo: Option<&Undo>,

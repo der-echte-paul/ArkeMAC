@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-// PhotoView folder cache v1. Keep this module identical in WinRust and Arke.
+// PhotoView folder cache v1. Arke adds a guard for active moves (2027-01-01).
+pub(super) mod transfer;
 // No persistent connection: folders can move or disappear between two pictures.
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
 use std::fs;
@@ -163,6 +164,7 @@ pub(super) fn prune(dir: &Path, removed: Option<&[&str]>) -> Option<usize> {
         return None;
     }
     let path = database_path(dir)?;
+    let original = dir;
     let dir = path.parent()?;
     let mut db = open(&path, Access::Update)?;
     let (all, borrowed);
@@ -180,7 +182,7 @@ pub(super) fn prune(dir: &Path, removed: Option<&[&str]>) -> Option<usize> {
         {
             let mut delete = tx.prepare("DELETE FROM thumbnails WHERE name=?").ok()?;
             for &name in batch {
-                if absent(dir, name) {
+                if absent(dir, name) && !transfer::pending(&original.join(name)) {
                     count += delete.execute([name]).ok()?;
                 }
             }

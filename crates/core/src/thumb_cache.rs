@@ -31,6 +31,8 @@
 mod album;
 #[cfg(any(windows, target_os = "macos"))]
 mod folder;
+#[cfg(any(windows, target_os = "macos"))]
+pub use folder::transfer::PhotoMoves;
 
 use std::collections::HashMap;
 use std::fs::{self, File};
