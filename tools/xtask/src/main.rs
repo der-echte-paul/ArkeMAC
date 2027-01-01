@@ -84,6 +84,7 @@ use notes::{Area, Bump, ChangeText, LANGS};
 mod gpui_patches;
 mod headers;
 mod i18n;
+mod windows_feed;
 use arke_notes as notes;
 
 fn root() -> PathBuf {
@@ -1705,10 +1706,14 @@ fn main() -> ExitCode {
         Some("headers") => headers::cmd_headers(),
         Some("build") => cmd_build(rest).map(|_| ()),
         Some("publish") => cmd_publish(rest),
+        Some("windows-version") => windows_feed::version(),
+        Some("windows-publish") => {
+            windows_feed::publish(rest.first().map_or_default(String::as_str))
+        }
         Some("sign-check") => cmd_sign_check(),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|headers|build|publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|headers|build|publish|windows-version|windows-publish|sign-check|gpui-patches> ..."
         )),
     };
     match result {

@@ -73,7 +73,11 @@ AppSupportURL=https://github.com/Koimsurai/Arke/issues
 AppUpdatesURL=https://github.com/Koimsurai/Arke/releases
 VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)}
 VersionInfoProductName=Arke
+#if GetEnv("ARKE_GITLAB_WINDOWS") == "1"
+VersionInfoDescription=Arke setup {#Arch} {#AppVersion}
+#else
 VersionInfoDescription=Arke setup
+#endif
 DefaultDirName={autopf}\Arke
 DisableProgramGroupPage=yes
 DisableReadyPage=yes
@@ -346,6 +350,10 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceExe}"; DestDir: "{app}"; DestName: "arke.exe.new"; Flags: ignoreversion; AfterInstall: PutNewIn
+
+#if GetEnv("ARKE_GITLAB_WINDOWS") == "1"
+Source: "..\packaging\windows\winrust-update-v1"; DestDir: "{app}"; Flags: ignoreversion; Check: not IsAdminInstallMode
+#endif
 
 [UninstallDelete]
 ; Setup only knows arke.exe.new.

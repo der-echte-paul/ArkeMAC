@@ -3,6 +3,7 @@
 # Both need rustup.
 stages:
   - build
+  - publish
 
 variables:
   ARKE_BUILD_PROFILE: "release-fast"
@@ -43,6 +44,14 @@ build-windows:
   variables:
     ARKE_WINDOWS_TARGET: x86_64-pc-windows-msvc
   script:
+    - |
+      $identity = cargo run --locked --quiet -p xtask -- windows-version
+      if ($LASTEXITCODE) { throw 'Failed to determine the Windows channel' }
+      if ($identity -match '^(stable|nightly) (.+)$') {
+          $env:ARKE_CHANNEL = $Matches[1]
+          $env:ARKE_VERSION = $Matches[2]
+          $env:ARKE_GITLAB_WINDOWS = '1'
+      }
     - cargo build --locked --profile "$env:ARKE_BUILD_PROFILE" --target "$env:ARKE_WINDOWS_TARGET" --target-dir target --bin arke
     - .\tools\windows-package.ps1
   artifacts:
@@ -68,3 +77,28 @@ build-windows-arm64:
     paths:
       - dist/arke-arm64.exe
       - dist/arke-arm64-setup.exe
+
+# Only the protected signing runner opens the Windows keys. Never execute the artifacts here.
+publish-windows:
+  stage: publish
+  needs: [build-windows]
+  tags: [macos]
+  resource_group: windows-x64-updates
+  variables:
+    ARKE_ARCH: x64
+  rules:
+    - if: '$CI_PROJECT_ID == "665" && $CI_COMMIT_REF_PROTECTED == "true" && $CI_PIPELINE_SOURCE =~ /^(push|web|schedule)$/ && ($CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH || $CI_COMMIT_TAG =~ /^v[0-9]+\.[0-9]+\.[0-9]+$/)'
+  script:
+    - |
+      if ! command -v cargo >/dev/null; then
+          export PATH="$(brew --prefix rustup)/bin:$PATH"
+      fi
+      cargo test --locked -p xtask windows_feed
+      cargo run --locked --quiet -p xtask -- windows-publish "$ARKE_ARCH"
+
+publish-windows-arm64:
+  extends: publish-windows
+  needs: [build-windows-arm64]
+  resource_group: windows-arm64-updates
+  variables:
+    ARKE_ARCH: arm64
