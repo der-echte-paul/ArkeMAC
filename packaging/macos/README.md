@@ -31,6 +31,19 @@ a self-signed certificate. Gatekeeper can still warn about a downloaded copy.
 This writes a development build to `dist/Arke.app`. Set `ARKE_BUILD_PROFILE` to
 `dev`, `release-fast` or `release` to choose a profile for either script.
 
+## Photo thumbnails
+
+The modified macOS and Windows builds (2027-01-01) share PhotoView's SQLite
+file `.photoview.db` in each writable photo folder. The first generated photo
+thumbnail creates it. File name, byte size and modification time identify an
+image. Moving the folder preserves the cache. Read-only folders can still use
+existing previews. If the file is busy or unavailable, browsing continues in RAM.
+
+The old local thumbnail packs are left untouched. Other media and photo-wall
+metadata now stay in RAM. The database can retain thumbnails of removed photos.
+To clear a folder's cache before sharing it, close both apps and remove its
+`.photoview.db`. The two apps can regenerate it.
+
 ## Show an item in its folder
 
 Pass the exact file or bundle name and its parent directory as separate arguments.

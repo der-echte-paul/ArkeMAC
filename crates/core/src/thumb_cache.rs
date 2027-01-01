@@ -2,7 +2,9 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Compressed thumbnails, kept in memory and on disk so a folder seen before fills at once.
+//! Compressed thumbnails. The macOS and Windows apps use PhotoView folder databases
+//! for photos and RAM for other items (modified 2027-01-01). The pack backend below
+//! remains available for platforms without folder databases.
 //!
 //! - A decoded thumbnail (RGBA, about 150 KB at 192 px) is stored compressed: JPEG when opaque
 //!   (about 5 KB for a photo), lossless WebP when it has transparency. Decoding one takes about
@@ -24,6 +26,11 @@
 //!   would cost what this saves, and the thumbnails come back as folders are seen.
 //! - Windows' own thumbnail cache isn't used: a hit there costs about as much as decoding a small
 //!   original, it goes through third-party thumbnail providers, and Disk Cleanup empties it.
+
+#[cfg(any(windows, target_os = "macos"))]
+mod album;
+#[cfg(any(windows, target_os = "macos"))]
+mod folder;
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -969,6 +976,8 @@ fn scan_tail(pack: &mut Pack, dir: &Path, k: usize, tick: u64) {
 
 /// Memory and disk cache of compressed thumbnails, shared by the loader threads.
 pub struct ThumbCache {
+    #[cfg(any(windows, target_os = "macos"))]
+    folders: bool,
     memory: Mutex<Memory>,
     disk: Option<Arc<Disk>>,
 }
@@ -978,6 +987,8 @@ impl ThumbCache {
     /// (`None`: memory only). Nothing on disk is touched until it is first needed.
     pub fn new(memory_budget: usize, disk: Option<(PathBuf, u64)>) -> Self {
         Self {
+            #[cfg(any(windows, target_os = "macos"))]
+            folders: false,
             memory: Mutex::new(Memory {
                 map: HashMap::new(),
                 bytes: 0,
@@ -1033,6 +1044,10 @@ impl ThumbCache {
     ) -> Option<Thumbnail> {
         if let Some(thumb) = self.in_memory(key).and_then(|bytes| decode(&bytes)) {
             return Some(thumb);
+        }
+        #[cfg(any(windows, target_os = "macos"))]
+        if self.folders {
+            return self.load_folder(key, source);
         }
         if let Some(disk) = &self.disk
             && let Some(bytes) = disk.read(key)

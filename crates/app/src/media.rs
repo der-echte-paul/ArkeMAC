@@ -7,8 +7,8 @@
 //! - Thumbnails: up to 3 background threads read via `Fs::read` and decode with
 //!   `arke_core::thumbs` (a loader's threads start with work and end after a while without any,
 //!   `arke_core::loader`).
-//!   Each result is also kept compressed ([`arke_core::thumb_cache`]) in memory and on disk, so
-//!   seeing it again costs a 0.1–0.2 ms decode instead of reading the original.
+//!   Keep results compressed in memory. The macOS and Windows builds persist
+//!   photo thumbnails in the same folder database as PhotoView.
 //! - Design files (PSD, PSB, AI) get the thumbnail they carry, on the same threads
 //!   (`arke_core::design`, #365); one without falls back to its type's icon.
 //! - Office documents and types with a thumbnail provider registered in Windows (found out per
@@ -96,6 +96,7 @@ const CACHE_BUDGET: usize = 16 * 1024 * 1024;
 /// Compressed thumbnails in memory: 5–15 KB each, so several thousand.
 const COMPRESSED_BUDGET: usize = 48 * 1024 * 1024;
 /// The disk cache folder's cap (`%LOCALAPPDATA%\Arke\thumbs`): tens of thousands of thumbnails.
+#[cfg(not(any(windows, target_os = "macos")))]
 const DISK_CAP: u64 = 256 * 1024 * 1024;
 /// Time per frame for decoding compressed thumbnails on the UI thread (the rest go to the loader).
 const SYNC_DECODE: Duration = Duration::from_millis(3);
@@ -119,8 +120,18 @@ pub(crate) fn thumb_cache() -> &'static ThumbCache {
         arke_core::droppable::register("compressed thumbnails", || {
             thumb_cache().release_memory();
         });
-        let dir = crate::paths::thumbs_dir().filter(|_| !cfg!(test));
-        ThumbCache::new(COMPRESSED_BUDGET, dir.map(|d| (d, DISK_CAP)))
+        // Modified 2027-01-01: share photos with PhotoView, without a second disk cache.
+        #[cfg(any(windows, target_os = "macos"))]
+        if cfg!(test) {
+            ThumbCache::new(COMPRESSED_BUDGET, None)
+        } else {
+            ThumbCache::photo_folders(COMPRESSED_BUDGET)
+        }
+        #[cfg(not(any(windows, target_os = "macos")))]
+        {
+            let dir = crate::paths::thumbs_dir().filter(|_| !cfg!(test));
+            ThumbCache::new(COMPRESSED_BUDGET, dir.map(|d| (d, DISK_CAP)))
+        }
     })
 }
 
@@ -590,7 +601,12 @@ impl MediaKey {
         if path.is_absolute()
             && !arke_core::site::off_disk(&path)
             && !entry.is_cloud_placeholder()
-            && (entry.is_dir_like() || thumbnail_px.is_none() || !can_thumbnail(entry))
+            && (entry.is_dir_like()
+                || thumbnail_px.is_none()
+                || !(can_thumbnail(entry)
+                    || can_raw_thumbnail(entry)
+                    || can_shell_image_thumbnail(entry)
+                    || can_oversized_thumbnail(entry)))
         {
             return Some(Self {
                 path,
@@ -3075,6 +3091,11 @@ mod folder_picture_tests {
         let dir = Path::new("/Users/test");
         let entry = folder(EntryKind::Dir, 0x10, 1);
         let photo = Entry::new("Photo.png", EntryKind::File, 42, None, 0);
+        for name in ["Raw.dng", "Camera.HEIC"] {
+            let image = Entry::new(name, EntryKind::File, 1024, None, 0);
+            let key = MediaKey::for_entry(dir, &image, true).unwrap();
+            assert!(matches!(key.kind, MediaKind::Thumbnail | MediaKind::Video));
+        }
         for item in [&entry, &photo] {
             let key = MediaKey::for_entry(dir, item, false).unwrap();
             assert_eq!(key.kind, MediaKind::SystemIcon);

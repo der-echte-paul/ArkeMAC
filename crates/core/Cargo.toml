@@ -58,6 +58,9 @@ features = [
 [target.'cfg(unix)'.dependencies]
 libc.workspace = true
 
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+rusqlite = { version = "0.37", features = ["bundled-windows"] }
+
 [target.'cfg(target_os = "macos")'.dependencies]
 unicode-normalization = "0.1"
 
