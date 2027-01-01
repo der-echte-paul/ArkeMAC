@@ -137,8 +137,8 @@ fn transfer(from: &Path, to: &Path, kind: Transfer) -> Option<()> {
         return None;
     }
     let (px, image) = source.read()?;
-    // Duplicating in a full album should never evict the original preview.
-    target.store(px, &image, source.database != target.database)
+    // A transfer must not evict existing previews from a full album.
+    target.store(px, &image, false)
 }
 
 fn rename(dir: &Path, pairs: &[(&Path, &Path)]) -> Option<()> {

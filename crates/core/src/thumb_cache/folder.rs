@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // PhotoView folder cache v1. Arke adds a guard for active moves (2027-01-01).
+mod merge;
 pub(super) mod transfer;
 // No persistent connection: folders can move or disappear between two pictures.
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
