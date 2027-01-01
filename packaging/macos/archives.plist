@@ -29,7 +29,7 @@
         <dict>
             <key>UTTypeIdentifier</key><string>com.rarlab.rar-archive</string>
             <key>UTTypeDescription</key><string>RAR archive</string>
-            <key>UTTypeConformsTo</key><array><string>public.archive</string></array>
+            <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key><array><string>rar</string></array>
@@ -39,7 +39,7 @@
         <dict>
             <key>UTTypeIdentifier</key><string>org.zstandard.tar-zstd-archive</string>
             <key>UTTypeDescription</key><string>Zstandard compressed TAR archive</string>
-            <key>UTTypeConformsTo</key><array><string>public.archive</string></array>
+            <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key><array><string>tzst</string></array>
@@ -48,7 +48,7 @@
         <dict>
             <key>UTTypeIdentifier</key><string>org.zstandard.zstd-archive</string>
             <key>UTTypeDescription</key><string>Zstandard compressed file</string>
-            <key>UTTypeConformsTo</key><array><string>public.archive</string></array>
+            <key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
             <key>UTTypeTagSpecification</key>
             <dict>
                 <key>public.filename-extension</key><array><string>zst</string></array>
