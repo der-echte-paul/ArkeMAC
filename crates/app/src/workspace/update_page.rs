@@ -348,13 +348,14 @@ fn body(
             .into_any_element();
     }
     let current = s.update_channel();
+    let mut channels = vec![(Channel::Stable, Channel::Stable.label())];
+    if !build_info::GITLAB_WINDOWS {
+        channels.push((Channel::Rc, Channel::Rc.label()));
+    }
+    channels.push((Channel::Nightly, Channel::Nightly.label()));
     let channel = choice_with(
         "update-channel",
-        &[
-            (Channel::Stable, Channel::Stable.label()),
-            (Channel::Rc, Channel::Rc.label()),
-            (Channel::Nightly, Channel::Nightly.label()),
-        ],
+        &channels,
         current,
         move |value, cx| {
             set(cx, move |st| st.update_channel_choice = Some(value));
