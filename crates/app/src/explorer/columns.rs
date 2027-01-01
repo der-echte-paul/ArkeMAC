@@ -867,7 +867,7 @@ impl Explorer {
                 self.level_row(level, ("row", ix), current, is_picked.then_some(focused), &told)
                     .map(|row| Self::with_level_menu(row, (dir.clone(), Arc::clone(&name)), cx))
                     .a11y_item(ix, current || is_picked, false, || {
-                        crate::a11y::item_label(&self.shown_name_of(entry), &decor.spoken_tags())
+                        crate::a11y::item_label(&self.shown_name_of(entry), &decor.spoken_marks())
                     })
                     // Its item drags like a list row's (#525).
                     .map(|row| DragPreview::attach(row, DraggedFiles::from_level(me.downgrade(), level, ix)))
@@ -889,6 +889,7 @@ impl Explorer {
                         self.measured.ui_scale,
                     ))
                     .child(self.level_name(entry, &dir, &decor, cx))
+                    .children(decor.state_badges(ix))
                     .when(is_dir, |d| d.child(chevron()))
                     .when_some(shortcut, |d, place| {
                         d.drop_target(place.look(Look::Told(Rc::clone(&told))))

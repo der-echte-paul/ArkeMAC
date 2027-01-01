@@ -244,6 +244,41 @@ const ROW: Room = Room {
 /// A tile.
 const TILE: Room = Room { app: true, ..ROW };
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn only_protected_apps_show_the_system_lock_in_every_view(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/Applications", vec![dir("Ordinary.app"), dir("Tools")]);
+    fs.insert_dir(
+        "/System/Applications",
+        vec![Entry::new(
+            "Image Capture.app",
+            EntryKind::Dir,
+            0,
+            None,
+            SYSTEM,
+        )],
+    );
+    let (view, cx) = setup(cx, fs, Arc::new(FakeShell::default()), "/Applications");
+    wait_until(cx, &view, "load", loaded("/Applications"));
+    for mode in [
+        ViewMode::Details,
+        ViewMode::List,
+        ViewMode::Icons,
+        ViewMode::Photos,
+        ViewMode::Columns,
+    ] {
+        show(&view, cx, mode);
+        let marks = frame(cx);
+        assert!(marks.contains_key("Ordinary.app"), "{mode:?}");
+        assert_eq!(
+            with_mark(marks, "protected app"),
+            ["Image Capture.app"],
+            "{mode:?}"
+        );
+    }
+}
+
 #[gpui::test]
 #[cfg_attr(not(windows), ignore = "written with Windows paths")]
 fn details_draws_every_mark(cx: &mut TestAppContext) {

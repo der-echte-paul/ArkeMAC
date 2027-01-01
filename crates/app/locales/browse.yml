@@ -3475,6 +3475,24 @@ col.sort_hint:
   uk: Shift+клацання — також сортувати за цим стовпцем
   sk: "Shift+kliknutie: zoradiť aj podľa tohto stĺpca"
   cs: "Shift+kliknutí: řadit také podle tohoto sloupce"
+list.protected_app:
+  en: macOS protects this system app. It can’t be moved to the Trash.
+  zh-TW: macOS 會保護此系統應用程式，無法將它移到垃圾桶。
+  zh-CN: 此系统应用受 macOS 保护，无法移到废纸篓。
+  de: macOS schützt diese System-App. Sie lässt sich nicht in den Papierkorb verschieben.
+  es: macOS protege esta app del sistema. No se puede mover a la papelera.
+  pt-BR: O macOS protege este app do sistema. Não é possível movê-lo para o Lixo.
+  ja: このシステムアプリは macOS によって保護されているため、ゴミ箱に移動できません。
+  ru: Это системное приложение защищено macOS. Его нельзя переместить в корзину.
+  fr: macOS protège cette app système. Elle ne peut pas être placée dans la corbeille.
+  ko: macOS에서 보호하는 시스템 앱이므로 휴지통으로 이동할 수 없습니다.
+  th: macOS ปกป้องแอประบบนี้อยู่ จึงไม่สามารถย้ายไปยังถังขยะได้
+  vi: macOS bảo vệ ứng dụng hệ thống này. Không thể chuyển ứng dụng vào Thùng rác.
+  it: macOS protegge questa app di sistema. Non è possibile spostarla nel Cestino.
+  pl: macOS chroni tę aplikację systemową. Nie można jej przenieść do Kosza.
+  uk: Цю системну програму захищено macOS. Її не можна перемістити в Смітник.
+  sk: macOS chráni túto systémovú aplikáciu. Nedá sa presunúť do Koša.
+  cs: macOS chrání tuto systémovou aplikaci. Nelze ji přesunout do koše.
 list.here:
   en: (this folder)
   zh-TW: "（這個資料夾）"

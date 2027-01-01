@@ -278,7 +278,7 @@ impl Explorer {
         let parts: Vec<String> = found
             .into_iter()
             .chain(version)
-            .chain(decor.spoken_tags())
+            .chain(decor.spoken_marks())
             .chain(cells)
             .collect();
         crate::a11y::item_label(name, &parts)

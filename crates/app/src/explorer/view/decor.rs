@@ -197,6 +197,7 @@ pub(crate) struct Decoration {
     version: Option<VcsStatus>,
     programs: Vec<ProgramMark>,
     locked: bool,
+    protected_app: bool,
     hidden: bool,
     cut: bool,
     tags: ItemTags,
@@ -245,6 +246,7 @@ impl Explorer {
     pub(super) fn states_of(&self, entry: &Entry, in_cloud: bool) -> usize {
         let clouded = entry.cloud_status(in_cloud, None).is_some() || self.is_locked(&entry.name);
         usize::from(clouded)
+            + usize::from(entry.is_protected_application())
             + usize::from(self.version_marks.of(&entry.name).is_some())
             + self
                 .program_marks
@@ -429,6 +431,7 @@ impl Decoration {
             version: marks.versions.get(&entry.name).copied(),
             programs: marks.programs.get(k).cloned().unwrap_or_default(),
             locked: marks.locked.get(k).copied().unwrap_or(false),
+            protected_app: entry.is_protected_application(),
             hidden: entry.dimmed(),
             cut: marks.cut.get(k).copied().unwrap_or(false),
             whole: None,
@@ -466,10 +469,15 @@ impl Decoration {
         &self.tags
     }
 
-    /// What a screen reader reads of its tags, and of those it is lit for.
-    pub(in crate::explorer) fn spoken_tags(&self) -> Vec<String> {
+    /// What a screen reader reads of its protection and tags.
+    pub(in crate::explorer) fn spoken_marks(&self) -> Vec<String> {
         let holds = self.tags.holds.as_ref().map(|holds| holds.text(true));
-        self.tags.words().into_iter().chain(holds).collect()
+        self.protected_app
+            .then(|| t!("list.protected_app").into_owned())
+            .into_iter()
+            .chain(self.tags.words())
+            .chain(holds)
+            .collect()
     }
 
     /// The name as shown: a folder's localized one (#370), without the extension while they are
@@ -674,11 +682,19 @@ impl Decoration {
         Some((icon, color, version_words(status)))
     }
 
-    /// The item's states after its name: with version control, in the cloud, then what other
+    /// The item's states after its name: system protection, version control, cloud, then what other
     /// programs mark it with. Hover names each; of a program's, whose it is, as only the picture
     /// is known.
-    pub(super) fn state_badges(&self, ix: usize) -> impl Iterator<Item = Stateful<Div>> + use<> {
-        let own = [self.version_badge(), self.cloud_badge()]
+    pub(in crate::explorer) fn state_badges(
+        &self,
+        ix: usize,
+    ) -> impl Iterator<Item = Stateful<Div>> + use<> {
+        let protection = self.protected_app.then(|| {
+            #[cfg(test)]
+            self.drew("protected app");
+            (Icon::Lock, theme::text_muted(), t!("list.protected_app"))
+        });
+        let own = [protection, self.version_badge(), self.cloud_badge()]
             .into_iter()
             .flatten()
             .map(|(icon, color, tip)| {
