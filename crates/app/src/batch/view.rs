@@ -7,11 +7,10 @@ use super::{
     rename::{LetterCase, Scope},
 };
 use crate::components::{Button, ButtonVariant, Checkbox};
+use crate::explorer::{item_list, scrolled};
 use crate::net_dialog::{field, label};
 use crate::theme;
-use gpui::{
-    ClickEvent, Div, IntoElement, KeyDownEvent, Render, Window, div, prelude::*, px, uniform_list,
-};
+use gpui::{ClickEvent, Div, IntoElement, KeyDownEvent, Render, Window, div, prelude::*, px};
 use std::sync::Arc;
 
 fn line() -> Div {
@@ -232,69 +231,77 @@ impl Batch {
             Arc::clone(&self.skip),
             cx.weak_entity(),
         );
-        uniform_list("batch-list", targets.len(), move |range, _, _| {
-            range
-                .map(|i| {
-                    let parent = this.clone();
-                    let path = &targets[i].0;
-                    let old = path
-                        .file_name()
-                        .unwrap_or_default()
-                        .to_string_lossy()
-                        .into_owned();
-                    let row = rows.get(i);
-                    let on = !skip.contains(&i);
-                    let blocked = row.is_some_and(|r| r.blocked);
-                    let new = row
-                        .filter(|r| !r.name.is_empty())
-                        .map_or_else(|| "—".to_owned(), |r| r.name.clone());
-                    let note = row.map_or_else(String::new, |r| r.note.clone());
-                    let color = if blocked {
-                        theme::danger()
-                    } else {
-                        theme::text_muted()
-                    };
-                    let check = Checkbox::new(("include", i), old, on)
-                        .disabled(!editable)
-                        .on_toggle(move |value, _, cx| {
-                            let _ = parent.update(cx, |this, cx| {
-                                let skip = std::sync::Arc::make_mut(&mut this.skip);
-                                if value {
-                                    skip.remove(&i);
-                                } else {
-                                    skip.insert(i);
-                                }
-                                this.refresh(cx);
+        let list = item_list(
+            "batch-list",
+            targets.len(),
+            &self.scroll,
+            move |range, _, _| {
+                range
+                    .map(|i| {
+                        let parent = this.clone();
+                        let path = &targets[i].0;
+                        let old = path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy()
+                            .into_owned();
+                        let row = rows.get(i);
+                        let on = !skip.contains(&i);
+                        let blocked = row.is_some_and(|r| r.blocked);
+                        let new = row
+                            .filter(|r| !r.name.is_empty())
+                            .map_or_else(|| "—".to_owned(), |r| r.name.clone());
+                        let note = row.map_or_else(String::new, |r| r.note.clone());
+                        let color = if blocked {
+                            theme::danger()
+                        } else {
+                            theme::text_muted()
+                        };
+                        let check = Checkbox::new(("include", i), old, on)
+                            .disabled(!editable)
+                            .on_toggle(move |value, _, cx| {
+                                let _ = parent.update(cx, |this, cx| {
+                                    let skip = std::sync::Arc::make_mut(&mut this.skip);
+                                    if value {
+                                        skip.remove(&i);
+                                    } else {
+                                        skip.insert(i);
+                                    }
+                                    this.refresh(cx);
+                                });
                             });
-                        });
-                    div()
-                        .w_full()
-                        .h(px(50.))
-                        .px(theme::s_8())
-                        .border_b_1()
-                        .border_color(theme::line())
-                        .flex()
-                        .items_center()
-                        .gap(theme::s_8())
-                        .child(div().flex_1().min_w_0().overflow_hidden().child(check))
-                        .child("→")
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .flex()
-                                .flex_col()
-                                .child(text(new))
-                                .when(!note.is_empty(), |d| {
-                                    d.child(text(note).text_size(theme::fs_12()).text_color(color))
-                                }),
-                        )
-                })
-                .collect()
-        })
-        .flex_1()
+                        div()
+                            .w_full()
+                            .h(px(50.))
+                            .px(theme::s_8())
+                            .border_b_1()
+                            .border_color(theme::line())
+                            .flex()
+                            .items_center()
+                            .gap(theme::s_8())
+                            .child(div().flex_1().min_w_0().overflow_hidden().child(check))
+                            .child("→")
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .flex()
+                                    .flex_col()
+                                    .child(text(new))
+                                    .when(!note.is_empty(), |d| {
+                                        d.child(
+                                            text(note).text_size(theme::fs_12()).text_color(color),
+                                        )
+                                    }),
+                            )
+                            .into_any_element()
+                    })
+                    .collect()
+            },
+        )
         .min_h_0()
-        .w_full()
+        .w_full();
+        scrolled(list, &self.scroll, &self.scrollbar_drag)
     }
 }
 
