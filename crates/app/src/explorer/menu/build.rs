@@ -1064,6 +1064,13 @@ impl Explorer {
                 C::CopyRelativePath,
             ));
         }
+        #[cfg(not(target_family = "wasm"))]
+        if targets.iter().all(|(p, _)| !arke_core::site::off_disk(p)) {
+            entries.push(item(t!("batch.rename"), None, C::PowerRename));
+            if crate::batch::pictures(targets) {
+                entries.push(item(t!("batch.resize"), None, C::ResizeImages));
+            }
+        }
         entries.extend([
             item(
                 lab("reveal", super::reveal_in_file_manager_label()),

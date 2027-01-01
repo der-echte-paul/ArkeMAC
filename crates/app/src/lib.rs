@@ -80,6 +80,8 @@ mod app_windows;
 mod archive_password;
 mod ask;
 mod assets;
+#[cfg(not(target_family = "wasm"))]
+mod batch;
 mod bench;
 mod bench_index;
 mod bench_list;

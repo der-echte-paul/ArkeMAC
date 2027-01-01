@@ -874,3 +874,35 @@ fn the_lists_menus_show_a_key_only_on_the_rows_that_always_had_one(cx: &mut Test
         ]
     );
 }
+
+#[cfg(not(target_family = "wasm"))]
+#[gpui::test]
+fn batch_tools_follow_selection_and_open_without_modifying_files(cx: &mut TestAppContext) {
+    let temp = tempfile::tempdir().unwrap();
+    let folder = temp.path().to_str().unwrap();
+    let fs = FakeFs::new();
+    fs.insert_dir(folder, vec![file("a.jpg", 1), file("b.txt", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    let (view, cx) = setup(cx, fs, Arc::clone(&shell), folder);
+    wait_until(cx, &view, "load", loaded(folder));
+    for (row, command) in [
+        (0, MenuCommand::ResizeImages),
+        (1, MenuCommand::PowerRename),
+    ] {
+        right_click(&view, cx, Some(row));
+        let labels = menu_labels(&view, cx).unwrap();
+        assert!(
+            labels.contains(&t!("batch.rename").into_owned()),
+            "{labels:?}"
+        );
+        assert_eq!(labels.contains(&t!("batch.resize").into_owned()), row == 0);
+        let before = cx.update(|_, cx| cx.windows());
+        run_command(&view, cx, command);
+        assert!(cx.update(|_, cx| {
+            cx.windows()
+                .iter()
+                .any(|w| !before.contains(w) && crate::batch::is_tool_window(*w))
+        }));
+    }
+    assert!(shell.ops().is_empty());
+}

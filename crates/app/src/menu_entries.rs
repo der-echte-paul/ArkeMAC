@@ -374,6 +374,12 @@ menu_entries! {
             C::KeepOnDevice => row("keep").glyph(Icon::Drive).local(),
             C::FreeUpSpace => row("free").label("menu.free_up_space").local(),
         }
+        entry("power_rename", Icon::Rename, &["batch.rename"]) => {
+            C::PowerRename => plain().local(),
+        }
+        entry("resize_images", Icon::Image, &["batch.resize"]) => {
+            C::ResizeImages => plain().local(),
+        }
         entry("copy_path", Icon::CopyPath, &["menu.copy_path"]) => {
             C::CopyPath => row("copy_path").id("copy_as_path").verbs(&["copyaspath"]),
         }

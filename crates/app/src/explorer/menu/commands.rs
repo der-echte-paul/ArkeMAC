@@ -187,6 +187,18 @@ impl Explorer {
                 _ => self.paste_files(&PasteFiles, window, cx),
             },
             C::PasteShortcut => self.paste_shortcut(&PasteShortcut, window, cx),
+            C::PowerRename | C::ResizeImages => {
+                #[cfg(not(target_family = "wasm"))]
+                {
+                    let owner = cx.weak_entity();
+                    let tool = if command == C::PowerRename {
+                        crate::batch::Tool::Rename
+                    } else {
+                        crate::batch::Tool::Resize
+                    };
+                    cx.defer(move |cx| crate::batch::open(tool, targets, owner, cx));
+                }
+            }
             C::Rename => self.rename_file(&RenameFile, window, cx),
             C::Delete => self.delete_files(&DeleteFiles, window, cx),
             C::DeleteForever => self.delete_permanently(&DeletePermanently, window, cx),
