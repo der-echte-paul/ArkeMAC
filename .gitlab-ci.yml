@@ -44,12 +44,12 @@ build-windows:
     ARKE_WINDOWS_TARGET: x86_64-pc-windows-msvc
   script:
     - cargo build --locked --profile "$env:ARKE_BUILD_PROFILE" --target "$env:ARKE_WINDOWS_TARGET" --target-dir target --bin arke
-    - New-Item -ItemType Directory -Force -Path dist | Out-Null
-    - Copy-Item "target/$env:ARKE_WINDOWS_TARGET/$env:ARKE_BUILD_PROFILE/arke.exe" dist/arke.exe -ErrorAction Stop
+    - .\tools\windows-package.ps1
   artifacts:
     name: "Arke-Windows-x64-$CI_COMMIT_SHORT_SHA"
     paths:
       - dist/arke.exe
+      - dist/arke-setup.exe
     expire_in: 14 days
 
 build-windows-arm64:
@@ -65,3 +65,6 @@ build-windows-arm64:
     - .\tools\windows-arm64-clang.ps1
   artifacts:
     name: "Arke-Windows-arm64-$CI_COMMIT_SHORT_SHA"
+    paths:
+      - dist/arke-arm64.exe
+      - dist/arke-arm64-setup.exe
