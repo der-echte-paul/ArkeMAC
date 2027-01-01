@@ -223,9 +223,28 @@ pub(super) fn listing(fs: &dyn Fs, folder: &Path) -> Option<Listing> {
     Some(out)
 }
 
-/// The items of `folder`, hidden ones too, in name order. Background thread.
-pub(super) fn items(fs: &dyn Fs, folder: &Path) -> std::io::Result<Vec<Entry>> {
+/// Children for a directory merge, including hidden files. A recognized
+/// PhotoView cache stays available for the per-image transfer after the job.
+/// Explicit file selections and folders transferred intact bypass this filter.
+pub(super) fn merge_items(
+    fs: &dyn Fs,
+    folder: &Path,
+    target: &Path,
+) -> std::io::Result<Vec<Entry>> {
     let mut entries: Vec<Entry> = fs.read_dir(folder)?.collect::<std::io::Result<_>>()?;
+    #[cfg(any(windows, target_os = "macos"))]
+    if !off_disk(target)
+        && entries
+            .iter()
+            .any(|e| e.kind == EntryKind::File && &*e.name == ".photoview.db")
+        && arke_core::thumb_cache::ThumbCache::has_photo_database(folder)
+    {
+        entries.retain(|e| {
+            e.kind != EntryKind::File || !super::thumbnail_cleanup::cache_file(&e.name)
+        });
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let _ = target;
     entries.sort_by(|a, b| a.sort_key.cmp(&b.sort_key));
     Ok(entries)
 }
@@ -305,7 +324,10 @@ impl Scanner<'_> {
         if merges(incoming, existing) && may_enter(self.fs, source, &target, existing) {
             // Both folders must be read to know what meets what inside; one that can't be read
             // is asked about as a whole instead (kept as both or skipped).
-            if let (Some(there), Ok(inside)) = (listing(self.fs, &target), items(self.fs, source)) {
+            if let (Some(there), Ok(inside)) = (
+                listing(self.fs, &target),
+                merge_items(self.fs, source, &target),
+            ) {
                 self.merges = true;
                 let children = self.merge(source, &target, rel, &there, &inside)?;
                 return Some(Node::Merge {

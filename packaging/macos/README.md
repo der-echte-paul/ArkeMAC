@@ -50,6 +50,14 @@ The size and modification time must still match. If a preview is missing,
 outdated or unavailable, the next request can generate one as usual. These
 optimizations apply to operations performed directly by Arke.
 
+When folders merge, Arke handles each recognized PhotoView database and its
+SQLite side files automatically at every depth. The conflict dialog still asks
+about images. Only previews for transferred images join the destination cache,
+under the final names. Skipped images keep their previews on both sides.
+After a move, Arke removes an empty source cache if nothing else remains in
+its folder. An explicitly selected database or an unrelated file with the same
+name follows the usual file conflict rules.
+
 Arke removes previews of deleted files. Both apps check for missing originals
 on opening a folder, including after external changes or a busy database. A hidden
 file still counts as present. Empty or substantially depleted databases are

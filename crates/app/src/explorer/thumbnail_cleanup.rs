@@ -24,16 +24,16 @@ pub(super) fn listed(path: &Path, cx: &mut Context<Explorer>) {
     }
 }
 
-fn relevant(name: &str) -> bool {
+pub(super) fn cache_file(name: &str) -> bool {
     // SQLite's rollback journal disappears at every commit.
-    !matches!(
+    matches!(
         name,
         ".photoview.db" | ".photoview.db-journal" | ".photoview.db-shm" | ".photoview.db-wal"
     )
 }
 
 pub(super) fn changed(dir: &Path, removed: &[Arc<str>], cx: &mut Context<Explorer>) {
-    if cfg!(test) || !dir.is_absolute() || !removed.iter().any(|name| relevant(name)) {
+    if cfg!(test) || !dir.is_absolute() || removed.iter().all(|name| cache_file(name)) {
         return;
     }
     let dir = dir.to_owned();
@@ -42,7 +42,7 @@ pub(super) fn changed(dir: &Path, removed: &[Arc<str>], cx: &mut Context<Explore
         let names: Vec<_> = removed
             .iter()
             .map(AsRef::as_ref)
-            .filter(|s| relevant(s))
+            .filter(|s| !cache_file(s))
             .collect();
         crate::media::thumb_cache().prune_photos(&dir, Some(&names));
     })
@@ -56,7 +56,7 @@ fn sources<'a>(cache: &ThumbCache, paths: impl Iterator<Item = &'a Path>) {
         if path.is_absolute()
             && let Some(parent) = path.parent()
             && let Some(name) = path.file_name().and_then(|n| n.to_str())
-            && relevant(name)
+            && !cache_file(name)
         {
             groups.entry(parent).or_default().push(name);
         }
@@ -86,6 +86,20 @@ pub(super) fn after(
     reconcile(crate::media::thumb_cache(), held, plan, result, undo);
 }
 
+// A same-name image may have been replaced even if its size and timestamp
+// have not changed. Only touch the destinations the worker confirms.
+fn replaced(cache: &ThumbCache, plan: &SettledOp, pairs: &[(PathBuf, PathBuf)]) {
+    if plan.replaced.is_empty() {
+        return;
+    }
+    let targets: std::collections::HashSet<_> = plan.replaced.iter().map(|s| &s.path).collect();
+    for (_, target) in pairs {
+        if targets.contains(target) {
+            cache.forget_replaced_photo(target);
+        }
+    }
+}
+
 fn reconcile(
     cache: &ThumbCache,
     held: Option<PhotoMoves>,
@@ -102,11 +116,19 @@ fn reconcile(
         && let Some(crate::tags::Went::Moved(pairs)) =
             crate::tags::went(plan, result, undo, |_| Vec::new())
     {
+        replaced(cache, plan, &pairs);
         cache.move_photos(&pairs);
     }
     drop(held);
     match &plan.op {
-        FileOp::Move { .. } => sources(cache, plan.items.iter().map(|i| i.source.as_path())),
+        FileOp::Move { dest, .. } => {
+            sources(cache, plan.items.iter().map(|i| i.source.as_path()));
+            if !arke_core::site::off_disk(dest)
+                && matches!(result, Ok(OpOutcome::Done) | Err(ShellError::Items { .. }))
+            {
+                cache.finish_photo_merges(&plan.emptied);
+            }
+        }
         FileOp::Rename { path, .. } => sources(cache, std::iter::once(path.as_path())),
         FileOp::RenameMany { items } => sources(cache, items.iter().map(|(p, _)| p.as_path())),
         _ => {}
@@ -132,6 +154,7 @@ pub(super) fn copied(
         let made: std::collections::HashSet<_> = created.iter().collect();
         pairs.retain(|(_, target)| made.contains(target));
     }
+    replaced(cache, plan, &pairs);
     cache.copy_photos(&pairs);
 }
 
@@ -169,6 +192,9 @@ fn reconcile_undo(
         Undo::PutBack(items) => sources(cache, items.iter().map(|item| Path::new(&item.now))),
     }
 }
+
+#[cfg(test)]
+mod merge_tests;
 
 #[cfg(test)]
 fn cached_photo(cache: &ThumbCache, path: PathBuf) -> arke_core::thumb_cache::ThumbKey {

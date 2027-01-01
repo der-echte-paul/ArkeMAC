@@ -100,7 +100,7 @@ fn merge_op(fs: &dyn Fs, path: &Path, into: &Path) -> Result<FileOp, ShellError>
             failed: vec![still_busy(path.to_path_buf())],
         });
     }
-    let sources = conflicts::items(fs, path)?
+    let sources = conflicts::merge_items(fs, path, into)?
         .iter()
         .map(|entry| path.join(&*entry.name))
         .collect();
