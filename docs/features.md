@@ -312,6 +312,16 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   shortcut to one they open with it, and a script (`.bat`, `.py`, `.vbs`...) runs with them.
 - Batch rename, "Move to new folder", and a move/copy/shortcut menu when you drag with the right mouse
   button or drop with Alt held.
+- Right-click local files or folders and choose **PowerRename** for a preview. Search in the name,
+  the extension, or both. Turn on Regex to use groups like `^IMG_(.*)$` with `Photo-$1`.
+  Uncheck individual rows to skip them. Numbering follows the order of the included matches.
+  Resolve any name conflicts before applying. Undo reverses the batch as one operation.
+- Choose **Resize images** for a selection of JPEG, PNG, WebP, BMP or TIFF files. Choose a preset
+  or enter pixel dimensions. Fit keeps proportions, Fill crops around the center and Stretch uses
+  both dimensions independently. Only shrink prevents enlargement. The preview shows the actual
+  sizes and names. Arke applies orientation and creates new copies beside the originals without
+  copying metadata. Animated PNG and WebP files are excluded. For multi-page TIFF only the first
+  image is used. Images over 48 megapixels are skipped.
 - A rename the system refuses (a name taken, a file in use) brings the rename box back with what you
   typed, unless you have gone on to something else.
 - Renaming a file to a name another file has asks whether to use the first free number instead
