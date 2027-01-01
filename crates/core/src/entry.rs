@@ -26,7 +26,7 @@ pub struct Entry {
     /// When anything about the item last changed, its name, place and times included; `None`
     /// where the listing doesn't say (servers, search results). See [`Self::last_changed`].
     pub changed: Option<SystemTime>,
-    /// Windows `FILE_ATTRIBUTE_*` bits; 0 on other platforms.
+    /// Windows `FILE_ATTRIBUTE_*` bits. macOS maps cloud placeholders and protected apps.
     pub attributes: u32,
     /// Unix `st_mode`, file type bits included, so a file whose permissions are all off still has
     /// one; 0 where there is none (Windows, search results, archives).
@@ -277,10 +277,24 @@ impl Entry {
         } else {
             0
         };
-        Self::new(name, kind, size, meta.modified().ok(), attributes)
+        let entry = Self::new(name, kind, size, meta.modified().ok(), attributes)
             .with_created(meta.created().ok())
             .with_changed(changed_of(meta))
-            .with_mode(mode_of(meta))
+            .with_mode(mode_of(meta));
+        #[cfg(target_os = "macos")]
+        {
+            use std::os::macos::fs::MetadataExt;
+            // Darwin's SF_RESTRICTED (sys/stat.h) requires an entitlement to write.
+            // Read the bundle's own flags so a user's link to it stays unmarked.
+            const SF_RESTRICTED: u32 = 0x0008_0000;
+            if meta.st_flags() & SF_RESTRICTED != 0 && entry.is_application() {
+                return Self {
+                    attributes: attributes | FILE_ATTRIBUTE_SYSTEM,
+                    ..entry
+                };
+            }
+        }
+        entry
     }
 
     /// Folder, or a link to a folder: something to navigate into.
@@ -291,6 +305,11 @@ impl Entry {
     /// macOS bundles remain directories for copying and sizing, but open as apps.
     pub fn is_application(&self) -> bool {
         cfg!(target_os = "macos") && self.is_dir_like() && self.sort_key.ends_with(".app")
+    }
+
+    /// An application protected by macOS, regardless of its display name or location.
+    pub fn is_protected_application(&self) -> bool {
+        self.is_system() && self.is_application()
     }
 
     /// Has the Hidden attribute (ignores the dot-prefix rule; see [`Self::concealed`]).
@@ -588,8 +607,7 @@ fn attributes_of(meta: &std::fs::Metadata) -> u32 {
     meta.file_attributes()
 }
 
-/// Darwin's SF_DATALESS (sys/stat.h). Map only this bit into the shared attribute
-/// set so thumbnail and preview workers also know to avoid opening placeholders.
+/// Darwin's SF_DATALESS (sys/stat.h). Thumbnail and preview workers avoid opening placeholders.
 #[cfg(target_os = "macos")]
 pub fn is_dataless(meta: &std::fs::Metadata) -> bool {
     use std::os::macos::fs::MetadataExt;
@@ -626,6 +644,25 @@ fn is_dir_link(_meta: &std::fs::Metadata, path: impl FnOnce() -> PathBuf) -> boo
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_system_app_protection_belongs_to_the_entry_not_its_name_or_target() {
+        use crate::fs::{Fs, RealFs};
+        use std::os::unix::fs::symlink;
+        let system = std::path::Path::new("/System/Applications/Image Capture.app");
+        let dir = tempfile::tempdir().unwrap();
+        let ordinary = dir.path().join("Image Capture.app");
+        let link = dir.path().join("Shortcut.app");
+        std::fs::create_dir(&ordinary).unwrap();
+        symlink(system, &link).unwrap();
+        assert!(RealFs.stat(system).unwrap().is_protected_application());
+        for path in [ordinary, link] {
+            let entry = RealFs.stat(&path).unwrap();
+            assert!(entry.is_application());
+            assert!(!entry.is_protected_application());
+        }
+    }
 
     #[test]
     fn extension_is_lowercase_and_skips_dotfiles() {
