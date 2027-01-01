@@ -56,7 +56,12 @@ build-windows-arm64:
   extends: build-windows
   variables:
     ARKE_WINDOWS_TARGET: aarch64-pc-windows-msvc
+  cache:
+    key: windows-clang-22.1.8
+    paths:
+      - target/llvm-22.1.8/
   before_script:
     - rustup target add "$env:ARKE_WINDOWS_TARGET"
+    - .\tools\windows-arm64-clang.ps1
   artifacts:
     name: "Arke-Windows-arm64-$CI_COMMIT_SHORT_SHA"
