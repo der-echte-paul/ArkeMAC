@@ -316,12 +316,19 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   the extension, or both. Turn on Regex to use groups like `^IMG_(.*)$` with `Photo-$1`.
   Uncheck individual rows to skip them. Numbering follows the order of the included matches.
   Resolve any name conflicts before applying. Undo reverses the batch as one operation.
-- Choose **Resize images** for a selection of JPEG, PNG, WebP, BMP or TIFF files. Choose a preset
-  or enter pixel dimensions. Fit keeps proportions, Fill crops around the center and Stretch uses
-  both dimensions independently. Only shrink prevents enlargement. The preview shows the actual
-  sizes and names. Arke applies orientation and creates new copies beside the originals without
-  copying metadata. Animated PNG and WebP files are excluded. For multi-page TIFF only the first
-  image is used. Images over 48 megapixels are skipped.
+- Choose **Resize images** for local JPEG (including JFIF), PNG, GIF, WebP, BMP, TIFF, ICO and SVG
+  files. On macOS and Windows, HEIC, HEIF and AVIF photos need a decoder and an encoder for the
+  original format. Arke uses ImageIO on macOS. On Windows it uses Windows Imaging Component to
+  read these photos and write HEIC or HEIF, and its own encoder to write AVIF. If a format can
+  only be viewed, uncheck its row in the preview to continue with the other files. Arke never
+  substitutes a different format.
+  Choose a preset or enter pixel dimensions. Fit keeps proportions, Fill crops around the center
+  and Stretch uses both dimensions independently. Only shrink prevents enlargement. The preview
+  shows the sizes and names of the new copies beside the originals. Raster copies apply orientation
+  and omit source metadata. GIF, animated PNG and animated WebP keep their frames. SVG stays vector.
+  For TIFF Arke uses the first page, for ICO a single image up to 256 × 256 pixels. Input is limited
+  to 64 megapixels and output to 48 megapixels. Some high-bit-depth images need more memory than
+  the decoder allows.
 - A rename the system refuses (a name taken, a file in use) brings the rename box back with what you
   typed, unless you have gone on to something else.
 - Renaming a file to a name another file has asks whether to use the first free number instead
