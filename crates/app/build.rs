@@ -327,8 +327,14 @@ fn main() {
         let trash = "src/platform/macos/trash.m";
         println!("cargo:rerun-if-changed={trash}");
         let mut native = cc::Build::new();
-        native.file(trash);
-        native.file(source).file(access).file(smb).flag("-fobjc-arc");
+        let codec = "src/platform/macos/image_codec.m";
+        println!("cargo:rerun-if-changed={codec}");
+        native.file(trash).file(codec);
+        native
+            .file(source)
+            .file(access)
+            .file(smb)
+            .flag("-fobjc-arc");
         println!("cargo:rerun-if-env-changed=ARKE_SPARKLE_DIR");
         if let Ok(dir) = std::env::var("ARKE_SPARKLE_DIR") {
             let sparkle = "src/platform/macos/sparkle.m";
@@ -340,7 +346,13 @@ fn main() {
             println!("cargo:rustc-link-arg=-Wl,-rpath,@executable_path/../Frameworks");
         }
         native.compile("arke_macos");
-        for framework in ["AppKit", "Quartz", "UniformTypeIdentifiers", "NetFS"] {
+        for framework in [
+            "AppKit",
+            "Quartz",
+            "UniformTypeIdentifiers",
+            "NetFS",
+            "ImageIO",
+        ] {
             println!("cargo:rustc-link-lib=framework={framework}");
         }
     }

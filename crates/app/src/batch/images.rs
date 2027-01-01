@@ -5,13 +5,16 @@
 //! Decode one file at a time. Re-encoding removes EXIF, so apply orientation first.
 //! Write to a sibling temporary file and publish only a complete, new copy.
 use super::{Row, Target};
-use image::{
-    DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, imageops::FilterType,
-    metadata::Orientation,
-};
+mod input;
+mod output;
+mod svg;
+
+use image::{DynamicImage, imageops::FilterType};
+use input::Source;
+#[cfg(test)]
+mod tests;
 use std::collections::HashSet;
-use std::fs::File;
-use std::io::{self, BufReader, BufWriter, Write};
+use std::io;
 use std::path::Path;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
@@ -32,73 +35,45 @@ pub(super) struct Size {
 type Dims = (u32, u32);
 const PIXELS: u64 = 48_000_000;
 pub(super) fn supported(path: &Path) -> bool {
-    matches!(
-        ImageFormat::from_path(path),
-        Ok(ImageFormat::Jpeg
-            | ImageFormat::Png
-            | ImageFormat::WebP
-            | ImageFormat::Bmp
-            | ImageFormat::Tiff)
-    )
+    let Some(ext) = path.extension().and_then(|e| e.to_str()) else {
+        return false;
+    };
+    let ext = ext.to_ascii_lowercase();
+    if matches!(
+        ext.as_str(),
+        "jpg"
+            | "jpeg"
+            | "jfif"
+            | "png"
+            | "apng"
+            | "bmp"
+            | "gif"
+            | "webp"
+            | "tif"
+            | "tiff"
+            | "ico"
+            | "svg"
+    ) {
+        return true;
+    }
+    #[cfg(any(windows, target_os = "macos"))]
+    if arke_core::filetype::is_shell_image_extension(&ext)
+        || arke_core::raw::is_raw_extension(&ext)
+        || matches!(
+            ext.as_str(),
+            "psd" | "cur" | "jp2" | "jxr" | "wdp" | "hdp" | "dds"
+        )
+    {
+        return true;
+    }
+    #[cfg(target_os = "macos")]
+    return crate::platform::image_codec::supports(&ext);
+    #[cfg(not(target_os = "macos"))]
+    false
 }
 
 fn invalid() -> io::Error {
     io::Error::other(t!("batch.image_error").into_owned())
-}
-
-fn decoder(path: &Path) -> io::Result<(impl ImageDecoder, Orientation, Dims)> {
-    if !supported(path) || !path.symlink_metadata()?.is_file() {
-        return Err(invalid());
-    }
-    let mut limits = Limits::default();
-    limits.max_image_width = Some(32768);
-    limits.max_image_height = Some(32768);
-    limits.max_alloc = Some(384 << 20);
-    // Inspect the same decoder for preview and export. A still frame from
-    // an animation would be misleading even as a successful preview.
-    let mut decoder: Box<dyn ImageDecoder> = match ImageFormat::from_path(path)
-        .map_err(|_err| invalid())?
-    {
-        ImageFormat::Png => {
-            let png = image::codecs::png::PngDecoder::with_limits(
-                BufReader::new(File::open(path)?),
-                limits,
-            )
-            .map_err(|_err| invalid())?;
-            if png.is_apng().map_err(|_err| invalid())? {
-                return Err(invalid());
-            }
-            Box::new(png)
-        }
-        ImageFormat::WebP => {
-            let mut webp = image::codecs::webp::WebPDecoder::new(BufReader::new(File::open(path)?))
-                .map_err(|_err| invalid())?;
-            if webp.has_animation() {
-                return Err(invalid());
-            }
-            webp.set_limits(limits).map_err(|_err| invalid())?;
-            Box::new(webp)
-        }
-        _ => {
-            let mut reader = ImageReader::open(path)?;
-            reader.limits(limits);
-            Box::new(reader.into_decoder().map_err(|_err| invalid())?)
-        }
-    };
-    let (w, h) = decoder.dimensions();
-    if w == 0 || h == 0 || u64::from(w) * u64::from(h) > PIXELS || decoder.total_bytes() > 256 << 20
-    {
-        return Err(invalid());
-    }
-    let orientation = decoder.orientation().map_err(|_err| invalid())?;
-    let dims = match orientation {
-        Orientation::Rotate90
-        | Orientation::Rotate270
-        | Orientation::Rotate90FlipH
-        | Orientation::Rotate270FlipH => (h, w),
-        _ => (w, h),
-    };
-    Ok((decoder, orientation, dims))
 }
 
 fn scaled(value: u32, n: u32, d: u32) -> u32 {
@@ -153,9 +128,13 @@ impl Size {
                 if skip.contains(&i) {
                     return Row::default();
                 }
-                let Ok((_, _, (w, h))) = decoder(path) else {
+                if !output::writable(path) {
+                    return Row::error(t!("batch.no_encoder").into_owned());
+                }
+                let Ok(source) = input::open(path) else {
                     return Row::error(t!("batch.image_error").into_owned());
                 };
+                let (w, h) = source.dims;
                 let (x, y) = self.dimensions((w, h));
                 if (x, y) == (w, h) {
                     return Row {
@@ -163,11 +142,9 @@ impl Size {
                         ..Row::default()
                     };
                 }
-                let Some(stem) = path.file_stem().and_then(|v| v.to_str()) else {
+                let Some(name) = output::name(path, (x, y)) else {
                     return Row::invalid();
                 };
-                let ext = path.extension().unwrap_or_default().to_string_lossy();
-                let name = format!("{stem} ({x}x{y}).{ext}");
                 if arke_core::path::validate_file_name(&name).is_err() {
                     return Row::invalid();
                 }
@@ -188,17 +165,21 @@ impl Size {
         if !self.valid() || arke_core::path::validate_file_name(name).is_err() {
             return Err(invalid());
         }
-        let format = ImageFormat::from_path(path).map_err(|_err| invalid())?;
-        let (reader, orientation, dims) = decoder(path)?;
-        let (x, y) = self.dimensions(dims);
-        if !name.ends_with(&format!(
-            " ({x}x{y}).{}",
-            path.extension().unwrap_or_default().to_string_lossy()
-        )) {
-            return Err(invalid()); // Dimensions changed since preview.
+        let source = input::open(path)?;
+        if !output::writable(path)
+            || output::name(path, self.dimensions(source.dims)).as_deref() != Some(name)
+        {
+            return Err(invalid());
         }
-        let mut picture = DynamicImage::from_decoder(reader).map_err(|_err| invalid())?;
-        picture.apply_orientation(orientation);
+        let tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(invalid)?)?;
+        output::write(tmp.as_file(), path, source, self)?;
+        tmp.persist_noclobber(path.with_file_name(name))
+            .map_err(|e| e.error)?;
+        Ok(())
+    }
+
+    fn resize(self, mut picture: DynamicImage, (x, y): Dims) -> io::Result<DynamicImage> {
+        let dims = (picture.width(), picture.height());
         // Crop first to avoid an enormous intermediate raster for very wide panoramas.
         if self.mode == Mode::Fill {
             let (w, h) = dims;
@@ -213,21 +194,6 @@ impl Size {
         if u64::from(picture.width()) * u64::from(y) > PIXELS {
             return Err(invalid());
         }
-        let small = picture.resize_exact(x, y, FilterType::Lanczos3);
-        let tmp = tempfile::NamedTempFile::new_in(path.parent().ok_or_else(invalid)?)?;
-        {
-            let mut writer = BufWriter::new(tmp.as_file());
-            if format == ImageFormat::Jpeg {
-                image::codecs::jpeg::JpegEncoder::new_with_quality(&mut writer, 90)
-                    .encode_image(&small)
-            } else {
-                small.write_to(&mut writer, format)
-            }
-            .map_err(|_err| invalid())?;
-            writer.flush()?;
-        }
-        tmp.persist_noclobber(path.with_file_name(name))
-            .map_err(|e| e.error)?;
-        Ok(())
+        Ok(picture.resize_exact(x, y, FilterType::Lanczos3))
     }
 }

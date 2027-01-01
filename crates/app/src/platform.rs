@@ -36,6 +36,8 @@
 pub(crate) mod context_menu;
 pub(crate) mod hotkey;
 pub(crate) mod http;
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) mod image_codec;
 pub(crate) mod sys;
 pub(crate) mod takeover;
 pub(crate) mod tray;
