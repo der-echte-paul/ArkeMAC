@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Arke's move and copy handling for the PhotoView v1 schema. No image decoding.
-use super::{Access, Key, database_path, open};
+use super::{Access, BATCH, Key, database_path, open, read_many, write_many};
 use crate::thumb_cache::ThumbCache;
 use parking_lot::Mutex;
 use rusqlite::{TransactionBehavior, params};
@@ -61,6 +61,7 @@ impl ThumbCache {
         }
         self.invalidate_paths(moved.iter().flat_map(|(a, b)| [a, b]));
         let mut renames: HashMap<&Path, Vec<(&Path, &Path)>> = HashMap::new();
+        let mut across = Vec::new();
         for (from, to) in moved {
             if from == to || !from.is_absolute() || !to.is_absolute() {
                 continue;
@@ -71,9 +72,10 @@ impl ThumbCache {
             if Some(parent) == to.parent() {
                 renames.entry(parent).or_default().push((from, to));
             } else {
-                let _ = transfer(from, to, Transfer::Move);
+                across.push((from.as_path(), to.as_path()));
             }
         }
+        transfer(&across, Transfer::Move);
         for (dir, pairs) in renames {
             let _ = rename(dir, &pairs);
         }
@@ -85,11 +87,12 @@ impl ThumbCache {
             return;
         }
         self.invalidate_paths(copied.iter().map(|(_, to)| to));
-        for (from, to) in copied {
-            if from != to && from.is_absolute() && to.is_absolute() {
-                let _ = transfer(from, to, Transfer::Copy);
-            }
-        }
+        let paths: Vec<_> = copied
+            .iter()
+            .filter(|(from, to)| from != to && from.is_absolute() && to.is_absolute())
+            .map(|(from, to)| (from.as_path(), to.as_path()))
+            .collect();
+        transfer(&paths, Transfer::Copy);
     }
 
     fn invalidate_paths<'a>(&self, paths: impl Iterator<Item = &'a PathBuf>) {
@@ -109,12 +112,38 @@ fn destination(to: &Path) -> Option<Key<'_>> {
     Key::new(to, info.len(), info.modified().ok()?)
 }
 
+#[derive(Clone, Copy)]
 enum Transfer {
     Move,
     Copy,
 }
 
-fn transfer(from: &Path, to: &Path, kind: Transfer) -> Option<()> {
+fn transfer(paths: &[(&Path, &Path)], kind: Transfer) {
+    // Preserve operation order for repeated target names. Copy bytes in bounded
+    // chunks, closing the source before opening even a same-directory target.
+    for run in paths.chunk_by(|a, b| a.0.parent() == b.0.parent() && a.1.parent() == b.1.parent()) {
+        for chunk in run.chunks(BATCH) {
+            let pairs: Vec<_> = chunk
+                .iter()
+                .filter_map(|&(from, to)| eligible(from, to, kind))
+                .collect();
+            let sources: Vec<_> = pairs.iter().map(|(source, _)| source).collect();
+            let hits = read_many(&sources);
+            let entries: Vec<_> = pairs
+                .iter()
+                .zip(&hits)
+                .filter_map(|((_, to), hit)| {
+                    let (px, image) = hit.as_ref()?;
+                    Some((to, *px, image.as_slice()))
+                })
+                .collect();
+            // Transferred previews must never evict existing ones.
+            let _ = write_many(&entries, false);
+        }
+    }
+}
+
+fn eligible<'a>(from: &'a Path, to: &'a Path, kind: Transfer) -> Option<(Key<'a>, Key<'a>)> {
     // Compressed bytes are read only if the new file still matches the cached stamp.
     // Open the target only on a hit. Never lock two databases at the same time.
     if !from.parent()?.join(".photoview.db").is_file() {
@@ -136,9 +165,7 @@ fn transfer(from: &Path, to: &Path, kind: Transfer) -> Option<()> {
     if !valid {
         return None;
     }
-    let (px, image) = source.read()?;
-    // A transfer must not evict existing previews from a full album.
-    target.store(px, &image, false)
+    Some((source, target))
 }
 
 fn rename(dir: &Path, pairs: &[(&Path, &Path)]) -> Option<()> {
@@ -291,6 +318,34 @@ mod tests {
         cache.move_photos(&[(from, to)]);
         for folder in [dir, next] {
             assert!(!folder.path().join(".photoview.db").exists());
+        }
+    }
+
+    #[test]
+    fn transfer_batches_keep_the_right_bytes_across_misses_and_album_changes() {
+        let source = tempfile::tempdir().unwrap();
+        let first = tempfile::tempdir().unwrap();
+        let second = tempfile::tempdir().unwrap();
+        let mut pairs = Vec::new();
+        for i in 0..(2 * BATCH + 3) {
+            let from = source.path().join(format!("{i}.jpg"));
+            let album = if i < BATCH + 2 { &first } else { &second };
+            let to = album.path().join(format!("copy-{i}.jpg"));
+            let image = format!("encoded-{i}");
+            if i == 3 {
+                fs::write(&from, image).unwrap();
+            } else {
+                put(&from, image.as_bytes());
+            }
+            fs::hard_link(&from, &to).unwrap();
+            pairs.push((from, to));
+        }
+        fs::write(&pairs[5].1, b"changed after the listing").unwrap();
+        ThumbCache::photo_folders(0).copy_photos(&pairs);
+        for (i, (_, to)) in pairs.iter().enumerate() {
+            let expected =
+                (!matches!(i, 3 | 5)).then(|| (256, format!("encoded-{i}").into_bytes()));
+            assert_eq!(destination(to).unwrap().read(), expected);
         }
     }
 }

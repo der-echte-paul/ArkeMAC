@@ -7,7 +7,7 @@
 //! remains available for platforms without folder databases.
 //!
 //! - A decoded thumbnail (RGBA, about 150 KB at 192 px) is stored compressed: JPEG when opaque
-//!   (about 5 KB for a photo), lossless WebP when it has transparency. Decoding one takes about
+//!   (quality 85), lossless WebP when it has transparency. Decoding one takes about
 //!   0.1–0.2 ms, against 7–30 ms or more for reading and scaling the original.
 //! - Memory: least recently used entries go first once the byte budget is reached.
 //! - Disk: a few large files under the cache folder, not one per thumbnail (tens of thousands of
@@ -47,8 +47,8 @@ use parking_lot::{Mutex, RwLock};
 
 use crate::thumbs::Thumbnail;
 
-/// JPEG quality for opaque thumbnails: no visible artifacts at thumbnail size.
-const JPEG_QUALITY: u8 = 90;
+/// Measured at 192 px: about 20% smaller than quality 90 on the photo sample.
+const JPEG_QUALITY: u8 = 85;
 /// Segment files the cap is split into (8 MB each at 256 MB): deleting the oldest frees that much
 /// at once, and a file antivirus scans when it is opened stays small.
 const SEGMENTS: u64 = 32;
@@ -980,6 +980,8 @@ fn scan_tail(pack: &mut Pack, dir: &Path, k: usize, tick: u64) {
 pub struct ThumbCache {
     #[cfg(any(windows, target_os = "macos"))]
     folders: bool,
+    #[cfg(any(windows, target_os = "macos"))]
+    requests: folder::Requests,
     memory: Mutex<Memory>,
     disk: Option<Arc<Disk>>,
 }
@@ -991,6 +993,8 @@ impl ThumbCache {
         Self {
             #[cfg(any(windows, target_os = "macos"))]
             folders: false,
+            #[cfg(any(windows, target_os = "macos"))]
+            requests: folder::Requests::default(),
             memory: Mutex::new(Memory {
                 map: HashMap::new(),
                 bytes: 0,

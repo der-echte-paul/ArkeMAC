@@ -55,7 +55,7 @@ impl ThumbCache {
         source: impl FnOnce() -> Option<Thumbnail>,
     ) -> Option<Thumbnail> {
         let photo = photo(key);
-        let hit = photo.as_ref().and_then(folder::Key::read);
+        let hit = photo.as_ref().and_then(|entry| self.requests.read(entry));
         let mut generated = false;
         let thumb = if let Some((px, data)) = &hit
             && *px >= key.px
@@ -74,10 +74,11 @@ impl ThumbCache {
             cached(&hit?.1, key.px)?
         };
         if let Some(bytes) = encode(&thumb) {
+            let bytes: std::sync::Arc<[u8]> = bytes.into();
             if generated && let Some(photo) = photo {
-                let _ = photo.write(key.px, &bytes);
+                self.requests.write(&photo, key.px, std::sync::Arc::clone(&bytes));
             }
-            self.memory.lock().insert(key.clone(), bytes.into());
+            self.memory.lock().insert(key.clone(), bytes);
         }
         Some(thumb)
     }

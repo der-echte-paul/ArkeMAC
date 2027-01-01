@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 // PhotoView folder cache v1. Arke adds a guard for active moves (2027-01-01).
 mod merge;
+mod requests;
+pub(super) use requests::Requests;
 pub(super) mod transfer;
 // No persistent connection: folders can move or disappear between two pictures.
 use rusqlite::{Connection, OpenFlags, TransactionBehavior, params};
@@ -45,48 +47,98 @@ impl<'a> Key<'a> {
         })
     }
 
+    #[cfg(test)]
     pub(super) fn read(&self) -> Option<(u32, Vec<u8>)> {
-        let db = open(&self.database, Access::Read)?;
-        db.query_row(
-            "SELECT pixels,image FROM thumbnails WHERE name=? AND size=? AND modified=?
-             AND pixels BETWEEN 1 AND 512 AND typeof(image)='blob' AND length(image) BETWEEN 1 AND ?",
-            params![self.name, self.size, self.modified, LIMIT],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        ).ok()
+        read_many(&[self]).pop()?
     }
 
+    #[cfg(test)]
     pub(super) fn write(&self, pixels: u32, image: &[u8]) -> Option<()> {
-        self.store(pixels, image, true)
+        (write_many(&[(self, pixels, image)], true)? == 1).then_some(())
     }
+}
 
-    fn store(&self, pixels: u32, image: &[u8], allow_eviction: bool) -> Option<()> {
-        if !(1..=512).contains(&pixels) || image.is_empty() || image.len() > LIMIT || !self.current() {
+// One short-lived connection per album batch. Never keep a database open while
+// decoding a picture or waiting for the UI, since the folder itself can move.
+type Hit = (u32, Vec<u8>);
+pub(super) const BATCH: usize = 8;
+
+pub(super) fn read_many(keys: &[&Key<'_>]) -> Vec<Option<Hit>> {
+    let Some(first) = keys.first() else { return Vec::new() };
+    let Some(db) = open(&first.database, Access::Read) else {
+        return vec![None; keys.len()];
+    };
+    read_on(&db, keys)
+}
+
+fn read_on(db: &Connection, keys: &[&Key<'_>]) -> Vec<Option<Hit>> {
+    let Some(first) = keys.first() else { return Vec::new() };
+    // A single snapshot for the group avoids dropping and reacquiring the
+    // file lock between rows. There is no image decoding inside a transaction.
+    let Ok(_snapshot) = db.unchecked_transaction() else { return vec![None; keys.len()] };
+    let Ok(mut query) = db.prepare(
+        "SELECT pixels,image FROM thumbnails WHERE name=? AND size=? AND modified=?
+         AND pixels BETWEEN 1 AND 512 AND typeof(image)='blob' AND length(image) BETWEEN 1 AND ?",
+    ) else { return vec![None; keys.len()] };
+    keys.iter().map(|key| {
+        if key.database != first.database {
             return None;
         }
-        let mut db = open(&self.database, Access::Create)?;
-        // Short rollback-journal transactions. No persistent WAL or shared memory files.
-        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).ok()?;
-        // A cleanup may have finished while we waited for the write lock.
-        if !self.current() {
-            return None;
-        }
-        let used = number(&tx, "PRAGMA page_count")? - number(&tx, "PRAGMA freelist_count")?;
-        if used.checked_mul(number(&tx, "PRAGMA page_size")?)? >= CAP {
-            if !allow_eviction {
-                return None;
-            }
-            tx.execute_batch("PRAGMA secure_delete=ON").ok()?;
-            tx.execute("DELETE FROM thumbnails WHERE rowid IN (SELECT rowid FROM thumbnails ORDER BY rowid LIMIT 512)", []).ok()?;
-        }
-        tx.execute(
+        query.query_row(params![key.name, key.size, key.modified, LIMIT],
+            |r| Ok((r.get(0)?, r.get(1)?))).ok()
+    }).collect()
+}
+
+type Entry<'a> = (&'a Key<'a>, u32, &'a [u8]);
+
+fn valid(database: &Path, (key, pixels, image): &Entry<'_>) -> bool {
+    key.database == database && (1..=512).contains(pixels)
+        && !image.is_empty() && image.len() <= LIMIT && key.current()
+}
+
+pub(super) fn write_many(entries: &[Entry<'_>], allow_eviction: bool) -> Option<usize> {
+    let database = &entries.first()?.0.database;
+    if entries.len() > BATCH || !entries.iter().any(|e| valid(database, e)) {
+        return None;
+    }
+    let mut db = open(database, Access::Create)?;
+    write_on(&mut db, entries, allow_eviction)
+}
+
+fn write_on(db: &mut Connection, entries: &[Entry<'_>], allow_eviction: bool) -> Option<usize> {
+    let database = &entries.first()?.0.database;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate).ok()?;
+    // Check once more after acquiring the lock: a move or cleanup can win the race.
+    let mut count = 0;
+    {
+        let mut insert = tx.prepare(
             "INSERT INTO thumbnails(name,size,modified,pixels,image) VALUES(?,?,?,?,?)
              ON CONFLICT(name) DO UPDATE SET size=excluded.size, modified=excluded.modified,
              pixels=excluded.pixels, image=excluded.image
              WHERE size!=excluded.size OR modified!=excluded.modified OR pixels<=excluded.pixels",
-            params![self.name, self.size, self.modified, pixels, image],
         ).ok()?;
-        tx.commit().ok()
+        for &(key, pixels, image) in entries.iter().filter(|entry| valid(database, entry)) {
+            if count == 0 {
+                make_room(&tx, allow_eviction)?;
+            }
+            insert.execute(params![key.name, key.size, key.modified, pixels, image]).ok()?;
+            count += 1;
+        }
     }
+    tx.commit().ok()?;
+    Some(count)
+}
+
+fn make_room(tx: &Connection, allow_eviction: bool) -> Option<()> {
+    let used = number(tx, "PRAGMA page_count")? - number(tx, "PRAGMA freelist_count")?;
+    if used.checked_mul(number(tx, "PRAGMA page_size")?)? >= CAP {
+        if !allow_eviction {
+            return None;
+        }
+        tx.execute_batch("PRAGMA secure_delete=ON").ok()?;
+        tx.execute("DELETE FROM thumbnails WHERE rowid IN (SELECT rowid FROM thumbnails ORDER BY rowid LIMIT 512)", []).ok()?;
+    }
+    Some(())
 }
 
 fn number(db: &Connection, sql: &str) -> Option<i64> {
