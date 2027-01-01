@@ -373,6 +373,11 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - A shared folder can be added as a network location without a drive letter (choose None in "Add
   network location"): it is kept as one of Windows' own network locations, listed under Network as
   "share on server", signed in with Windows' stored credentials, and still there after a restart.
+- On macOS and Windows, Arke can reuse PhotoView thumbnails from the hidden `.photoview.db`
+  in each photo folder. Arke groups up to eight simultaneous requests per folder. New opaque
+  thumbnails use JPEG and transparent ones use lossless WebP. Existing JPEG, PNG and WebP
+  entries remain readable. Moving or copying photos between folders can reuse their cached
+  thumbnails without encoding them again.
 - Network shares and mapped drives get thumbnails too (Settings › Browsing, "Thumbnails on network
   locations"; never SFTP, WebDAV, FTP or phones). They are read through a lane of their own: one
   file at a time from a server, the rest queued, never every thread that reads pictures, only what
