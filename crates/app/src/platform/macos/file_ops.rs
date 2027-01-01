@@ -8,7 +8,10 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 
-use crate::shell::{FileOp, Landing, OpOutcome, OpProgress, PutBack, SettledOp, ShellError, Undo};
+use crate::shell::{
+    FileOp, ItemFailure, Landing, OpOutcome, OpProgress, PutBack, SettledOp, ShellError, Undo,
+};
+use arke_core::failure::FailReason;
 use objc2::rc::{Retained, autoreleasepool};
 use objc2_foundation::{NSError, NSFileManager, NSURL};
 
@@ -132,10 +135,22 @@ fn native_trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
     status.map(|()| result.and_then(|url| url.to_file_path()))
 }
 
+// A successful reply can leave protected items in place. Check the directory
+// entry itself, even for broken links. Privacy settings may hide the Trash URL.
+fn verify_trash(source: &Path) -> io::Result<()> {
+    match fs::symlink_metadata(source) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        Err(e) => Err(e),
+        Ok(_) => Err(io::Error::other(t!("fail.not_moved").into_owned())),
+    }
+}
+
 fn trash(path: &Path) -> Result<Option<PathBuf>, ShellError> {
-    authorization::retry(native_trash(path), &[path], || {
+    let now = authorization::retry(native_trash(path), &[path], || {
         Ok(authorization::trash(&[path])?.pop().flatten())
-    })
+    })?;
+    verify_trash(path)?;
+    Ok(now)
 }
 
 fn trash_selection<'a>(
@@ -145,7 +160,16 @@ fn trash_selection<'a>(
     mut attempt: impl FnMut(&Path) -> Result<Option<PathBuf>, ShellError>,
     finder: impl FnOnce(&[&Path]) -> Result<Vec<Option<PathBuf>>, ShellError>,
 ) -> Result<OpOutcome, ShellError> {
-    let mut completed = |source: &Path, now: Option<PathBuf>| {
+    let mut failed = Vec::new();
+    let mut completed = |source: &Path, now: Option<PathBuf>, failed: &mut Vec<ItemFailure>| {
+        if let Err(e) = verify_trash(source) {
+            failed.push(ItemFailure::new(
+                source.to_owned(),
+                FailReason::Other,
+                e.to_string(),
+            ));
+            return Ok(());
+        }
         if let Some(path) = &now {
             super::trash::remember(source, path);
         }
@@ -160,9 +184,19 @@ fn trash_selection<'a>(
         if cancelled() {
             return Ok(OpOutcome::Cancelled);
         }
+        // Finder cannot authorize changes to a read-only volume. Check the
+        // parent so a link to a system app on another volume stays removable.
+        if path.parent().is_some_and(super::native::read_only_volume) {
+            failed.push(ItemFailure::new(
+                path.clone(),
+                FailReason::ReadOnly,
+                String::new(),
+            ));
+            continue;
+        }
         let result = authorization::retry(attempt(path).map(Some), &[path], || Ok(None))?;
         match result {
-            Some(now) => completed(path, now)?,
+            Some(now) => completed(path, now, &mut failed)?,
             None => denied.push(path.as_path()),
         }
     }
@@ -170,12 +204,16 @@ fn trash_selection<'a>(
         if cancelled() {
             return Ok(OpOutcome::Cancelled);
         }
-        let destinations = finder(&denied)?;
-        for (path, now) in denied.into_iter().zip(destinations) {
-            completed(path, now)?;
+        let mut destinations = finder(&denied)?.into_iter();
+        for path in denied {
+            completed(path, destinations.next().flatten(), &mut failed)?;
         }
     }
-    Ok(OpOutcome::Done)
+    if failed.is_empty() {
+        Ok(OpOutcome::Done)
+    } else {
+        Err(ShellError::Items { failed })
+    }
 }
 
 fn duplicate(source: &Path) -> Result<PathBuf, ShellError> {
@@ -453,6 +491,63 @@ mod tests {
                 (paths[2].clone(), None)
             ]
         );
+    }
+
+    #[test]
+    fn trash_rejects_an_unchanged_source_even_with_a_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let app = tmp.path().join("Image Capture.app");
+        fs::create_dir(&app).unwrap();
+        let result = trash_selection(
+            std::iter::once(&app),
+            &OpProgress::default(),
+            |_, _| panic!("unchanged source must not get progress or undo"),
+            |_| Ok(Some(tmp.path().join("Trash/Image Capture.app"))),
+            |_| panic!("no authorization needed"),
+        );
+        assert!(matches!(result, Err(ShellError::Items { failed })
+            if failed.len() == 1 && failed[0].path == app));
+    }
+
+    #[test]
+    fn finder_can_skip_an_item_and_hide_a_successful_destination() {
+        let tmp = tempfile::tempdir().unwrap();
+        let paths = ["kept", "moved"].map(|p| tmp.path().join(p));
+        for path in &paths {
+            fs::write(path, "test").unwrap();
+        }
+        let mut completed = Vec::new();
+        let result = trash_selection(
+            paths.iter(),
+            &OpProgress::default(),
+            |path, now| {
+                completed.push((path.to_owned(), now));
+                Ok(())
+            },
+            |_| Err(io::Error::from(io::ErrorKind::PermissionDenied).into()),
+            |batch| {
+                fs::rename(batch[1], tmp.path().join("in trash"))?;
+                Ok(vec![None, None])
+            },
+        );
+        assert!(matches!(result, Err(ShellError::Items { failed })
+            if failed.len() == 1 && failed[0].path == paths[0]));
+        assert_eq!(completed, [(paths[1].clone(), None)]);
+    }
+
+    #[test]
+    fn trash_skips_read_only_system_apps_before_contacting_finder() {
+        let app = PathBuf::from("/System/Applications/Image Capture.app");
+        let result = trash_selection(
+            std::iter::once(&app),
+            &OpProgress::default(),
+            |_, _| panic!("read-only item cannot have moved"),
+            |_| panic!("no native trash request on a read-only volume"),
+            |_| panic!("no Finder request on a read-only volume"),
+        );
+        assert!(matches!(result, Err(ShellError::Items { failed })
+            if failed.len() == 1 && failed[0].path == app
+                && failed[0].reason == FailReason::ReadOnly));
     }
 
     fn perform(op: FileOp) -> Undo {

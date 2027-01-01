@@ -13,7 +13,7 @@ on run argv
     on error number -128
         return "cancel"
     end try
-    -- Moving succeeded even when privacy settings prevent reading the new URLs.
+    -- Privacy settings may hide the new URLs. Arke checks each source after this reply.
     if class of trashedItems is not list then set trashedItems to {trashedItems}
     set destinations to {}
     repeat with movedItem in trashedItems

@@ -17,6 +17,11 @@ bool arke_local_volume(const char *path) {
     return statfs(path, &info) == 0 && (info.f_flags & MNT_LOCAL);
 }
 
+bool arke_read_only_volume(const char *path) {
+    struct statfs info;
+    return statfs(path, &info) == 0 && (info.f_flags & MNT_RDONLY);
+}
+
 // Called by Arke's serial icon worker, never during layout. Copy the bitmap
 // immediately, without changing the size of the shared NSWorkspace image.
 bool arke_icon(const char *name, bool byType, uint32_t side, uint8_t *pixels) {

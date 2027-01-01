@@ -908,6 +908,24 @@ fail.read_only:
   uk: "«%{name}» призначений лише для читання"
   sk: "„%{name}“ je iba na čítanie"
   cs: Položka „%{name}“ je jen pro čtení
+fail.not_moved:
+  en: The item is still in its original location
+  zh-TW: 項目仍在原來的位置
+  zh-CN: 项目仍在原位置
+  de: Das Objekt befindet sich noch am ursprünglichen Ort
+  es: El elemento sigue en su ubicación original
+  pt-BR: O item continua no local original
+  ja: 項目は元の場所に残っています
+  ru: Объект остался на прежнем месте
+  fr: L’élément se trouve toujours à son emplacement d’origine
+  ko: 항목이 원래 위치에 그대로 있습니다
+  th: รายการยังอยู่ในตำแหน่งเดิม
+  vi: Mục này vẫn ở vị trí ban đầu
+  it: L’elemento si trova ancora nella posizione originale
+  pl: Element nadal znajduje się w pierwotnej lokalizacji
+  uk: Об’єкт залишився на початковому місці
+  sk: Položka je stále na pôvodnom mieste
+  cs: Položka je stále na původním místě
 fail.too_long:
   en: "The path of “%{name}” is too long"
   zh-TW: "「%{name}」的路徑太長"

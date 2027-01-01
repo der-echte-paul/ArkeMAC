@@ -144,6 +144,33 @@ fn recycling_still_offers_undo(cx: &mut TestAppContext) {
     view.update(cx, |v, _| assert_eq!(v.notice.text, None));
 }
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn read_only_system_app_stays_selected_without_a_trash_notice(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/Applications", vec![]);
+    fs.insert_dir("/System/Applications", vec![dir("Image Capture.app")]);
+    let app = "/System/Applications/Image Capture.app";
+    let shell = Arc::new(FakeShell::default());
+    shell
+        .fail_delete
+        .lock()
+        .push((app.into(), FailReason::ReadOnly, Vec::new()));
+    let (view, cx) = setup(cx, fs, shell, "/Applications");
+    wait_until(cx, &view, "load", loaded("/Applications"));
+
+    cx.simulate_keystrokes("down delete");
+    wait_until(cx, &view, "read-only error", |v| v.error.is_some());
+    view.update(cx, |v, _| {
+        let reason = t!("fail.read_only", name = "Image Capture.app");
+        assert!(v.error.as_deref().unwrap().contains(&*reason));
+        assert_eq!(selected_names(v), [app]);
+        assert!(v.notice.text.is_none());
+        assert!(v.notice.undo.is_none());
+    });
+    assert!(!notice_toast(cx));
+}
+
 /// A permanent delete is quiet when it works.
 #[gpui::test]
 fn a_permanent_delete_shows_no_toast(cx: &mut TestAppContext) {

@@ -15,6 +15,7 @@ pub(crate) fn folder_access(automatic: bool) {
 unsafe extern "C" {
     fn arke_folder_access(automatic: bool, german: bool);
     fn arke_local_volume(path: *const c_char) -> bool;
+    fn arke_read_only_volume(path: *const c_char) -> bool;
     fn arke_icon(name: *const c_char, by_type: bool, side: u32, pixels: *mut u8) -> bool;
     fn arke_preview(paths: *const *const c_char, count: usize) -> bool;
 }
@@ -38,6 +39,13 @@ pub(crate) fn local(path: &Path) -> bool {
     CString::new(path.as_os_str().as_encoded_bytes()).is_ok_and(|name| {
         // SAFETY: name is NUL-terminated and lives through statfs.
         unsafe { arke_local_volume(name.as_ptr()) }
+    })
+}
+
+pub(super) fn read_only_volume(path: &Path) -> bool {
+    CString::new(path.as_os_str().as_encoded_bytes()).is_ok_and(|name| {
+        // SAFETY: name is NUL-terminated and lives through statfs.
+        unsafe { arke_read_only_volume(name.as_ptr()) }
     })
 }
 
