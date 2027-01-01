@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0">
+<dict>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Archive</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Alternate</string>
+            <key>LSItemContentTypes</key>
+            <array>
+                <string>public.zip-archive</string>
+                <string>com.rarlab.rar-archive</string>
+                <string>org.7-zip.7-zip-archive</string>
+                <string>public.tar-archive</string>
+                <string>org.gnu.gnu-zip-tar-archive</string>
+                <string>org.tukaani.tar-xz-archive</string>
+                <string>public.tar-bzip2-archive</string>
+                <string>org.zstandard.tar-zstd-archive</string>
+                <string>org.gnu.gnu-zip-archive</string>
+                <string>org.tukaani.xz-archive</string>
+                <string>public.bzip2-archive</string>
+                <string>org.zstandard.zstd-archive</string>
+            </array>
+        </dict>
+    </array>
+    <key>UTImportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>com.rarlab.rar-archive</string>
+            <key>UTTypeDescription</key><string>RAR archive</string>
+            <key>UTTypeConformsTo</key><array><string>public.archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key><array><string>rar</string></array>
+                <key>public.mime-type</key><string>application/vnd.rar</string>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>org.zstandard.tar-zstd-archive</string>
+            <key>UTTypeDescription</key><string>Zstandard compressed TAR archive</string>
+            <key>UTTypeConformsTo</key><array><string>public.archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key><array><string>tzst</string></array>
+            </dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>org.zstandard.zstd-archive</string>
+            <key>UTTypeDescription</key><string>Zstandard compressed file</string>
+            <key>UTTypeConformsTo</key><array><string>public.archive</string></array>
+            <key>UTTypeTagSpecification</key>
+            <dict>
+                <key>public.filename-extension</key><array><string>zst</string></array>
+                <key>public.mime-type</key><string>application/zstd</string>
+            </dict>
+        </dict>
+    </array>
+</dict>
+</plist>

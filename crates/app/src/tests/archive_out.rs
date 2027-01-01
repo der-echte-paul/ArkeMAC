@@ -825,3 +825,32 @@ fn check_archive_click(cx: &mut TestAppContext, name: &str, row: &'static str) {
             .contains(&MenuCommand::ExtractAll)
     }));
 }
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_archive_documents_open_in_tabs_without_extracting(cx: &mut TestAppContext) {
+    let world = World::new();
+    let (ws, view, cx) = world.window(cx, world.dir.path());
+    let services = view.update(cx, |v, _| v.services.clone());
+    let (tx, rx) = flume::unbounded();
+    cx.update(|_, cx| crate::mac_documents::follow(rx, services, cx));
+    for name in PLAIN {
+        let url = format!("file://{}", world.path(name).display());
+        tx.send(crate::mac_documents::document(&url).unwrap())
+            .unwrap();
+    }
+    wait(cx, "both archive tabs", |cx| {
+        let paths = ws.update(cx, |ws, cx| tab_paths(ws, cx));
+        paths.len() == 3
+            && PLAIN
+                .iter()
+                .all(|name| paths.contains(&Some(world.root(name))))
+    });
+    let active = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &active, "tar contents", |v| {
+        names(v).contains(&"note.txt".to_owned())
+    });
+    assert!(world.shell.opened.lock().is_empty());
+    assert!(!world.path("note.txt").exists());
+    assert!(!world.path("pack").exists());
+}

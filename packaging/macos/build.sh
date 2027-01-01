@@ -43,6 +43,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
     <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
+/usr/libexec/PlistBuddy -c "Merge packaging/macos/archives.plist" "$app/Contents/Info.plist"
 if [[ -n ${ARKE_SPARKLE_DIR:-} ]]; then
     plist="$app/Contents/Info.plist"
     mkdir -p "$app/Contents/Frameworks"

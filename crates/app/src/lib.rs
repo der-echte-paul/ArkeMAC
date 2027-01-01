@@ -130,6 +130,8 @@ mod legacy_tools;
 mod localized;
 mod low_memory;
 #[cfg(target_os = "macos")]
+mod mac_documents;
+#[cfg(target_os = "macos")]
 mod mac_menu;
 mod media;
 mod media_budget;
@@ -618,6 +620,8 @@ fn app_main(mut args: Args) {
     let app = application()
         .with_assets(Assets)
         .with_quit_mode(QuitMode::Explicit);
+    #[cfg(target_os = "macos")]
+    let documents = mac_documents::listen(&app);
     app.run(move |cx: &mut App| {
         #[cfg(target_family = "wasm")]
         web::load_fonts(cx);
@@ -778,6 +782,14 @@ fn app_main(mut args: Args) {
         if let Some(ahead) = &ahead {
             ahead.hand_to(cx);
         }
+        // A document sent during launch takes the place of the ordinary start tab.
+        #[cfg(target_os = "macos")]
+        let start_target = start_target.or_else(|| {
+            if background || benchmarking || start_path.is_some() || start_search.is_some() {
+                return None;
+            }
+            documents.try_recv().ok()
+        });
         let first_window_opened = if background {
             true
         } else if let Some((target, select)) = start_target {
@@ -801,6 +813,8 @@ fn app_main(mut args: Args) {
         if let Some(text) = start_search.filter(|_| first_window_opened) {
             search_computer(cx, text);
         }
+        #[cfg(target_os = "macos")]
+        mac_documents::follow(documents, services.clone(), cx);
         if let Some(listener) = listener {
             start_resident_service(cx, listener, services, api_queue);
             resident::watch(cx);
