@@ -1,5 +1,6 @@
 # Native shell runners: macOS with Bash and Xcode (including Metal),
-# Windows x64 with PowerShell, MSVC and the Windows SDK. Both need rustup.
+# Windows x64 with PowerShell, MSVC (including ARM64 build tools) and the Windows SDK.
+# Both need rustup.
 stages:
   - build
 
@@ -39,12 +40,23 @@ build-macos:
 build-windows:
   stage: build
   tags: [windows]
+  variables:
+    ARKE_WINDOWS_TARGET: x86_64-pc-windows-msvc
   script:
-    - cargo build --locked --profile "$env:ARKE_BUILD_PROFILE" --target x86_64-pc-windows-msvc --target-dir target --bin arke
+    - cargo build --locked --profile "$env:ARKE_BUILD_PROFILE" --target "$env:ARKE_WINDOWS_TARGET" --target-dir target --bin arke
     - New-Item -ItemType Directory -Force -Path dist | Out-Null
-    - Copy-Item "target/x86_64-pc-windows-msvc/$env:ARKE_BUILD_PROFILE/arke.exe" dist/arke.exe -ErrorAction Stop
+    - Copy-Item "target/$env:ARKE_WINDOWS_TARGET/$env:ARKE_BUILD_PROFILE/arke.exe" dist/arke.exe -ErrorAction Stop
   artifacts:
     name: "Arke-Windows-x64-$CI_COMMIT_SHORT_SHA"
     paths:
       - dist/arke.exe
     expire_in: 14 days
+
+build-windows-arm64:
+  extends: build-windows
+  variables:
+    ARKE_WINDOWS_TARGET: aarch64-pc-windows-msvc
+  before_script:
+    - rustup target add "$env:ARKE_WINDOWS_TARGET"
+  artifacts:
+    name: "Arke-Windows-arm64-$CI_COMMIT_SHORT_SHA"
