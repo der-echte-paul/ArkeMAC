@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Embedded UI icons (simple SVGs drawn for this project).
+//! Embedded Carbon and Arke UI icons (see THIRD_PARTY_NOTICES.md).
 //!
 //! Each SVG is a single-color shape; GPUI draws it as a mask and `theme` picks the color.
 //! Folders are stacked layers of those (see `explorer::kind_icon`). Places and file types are
@@ -299,6 +299,24 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn icons_render_as_nonempty_masks() {
+        use gpui::{DevicePixels, SvgRenderer, SvgSize, size};
+
+        let renderer = SvgRenderer::new(std::sync::Arc::new(()));
+        for (name, bytes) in ICONS {
+            let svg = renderer
+                .parse_svg(bytes)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let target = SvgSize::Size(size(DevicePixels(16), DevicePixels(16)));
+            let image = renderer
+                .render_parsed(&svg, target)
+                .unwrap_or_else(|e| panic!("{name}: {e}"));
+            let pixels = image.as_bytes(0).expect("first frame");
+            assert!(pixels.chunks_exact(4).any(|p| p[3] != 0), "{name}");
+        }
+    }
 
     /// The progress ring's layers load for every length it can be drawn with, and nothing else.
     #[test]
