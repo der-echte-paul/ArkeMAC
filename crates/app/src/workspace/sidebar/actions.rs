@@ -532,7 +532,7 @@ impl Workspace {
     }
 
     /// Moves tabs on this drive to the user folder first (Arke's own watchers must not block the eject),
-    /// then asks Windows to eject. Reports who holds the drive if it is in use.
+    /// then asks the system to eject it.
     fn eject_drive(&mut self, drive: PathBuf, cx: &mut Context<Self>) {
         self.eject_drive_by(drive, false, cx);
     }
@@ -547,8 +547,18 @@ impl Workspace {
         let shell = Arc::clone(&self.active_view().read(cx).services.shell);
         let offer_windows = shell.ejects_with_windows();
         // Asked before the eject: it only reads the drive type, and the disc is gone afterwards.
-        let optical = shell.is_optical(&drive);
+        let say_ejected = cfg!(target_os = "macos") || shell.is_optical(&drive);
         let view = self.active_view().clone();
+        let name = if cfg!(target_os = "macos") {
+            view.read(cx)
+                .places
+                .iter()
+                .find(|p| p.path == drive)
+                .map(|p| p.label.clone())
+        } else {
+            None
+        }
+        .unwrap_or_else(|| drive.display().to_string());
         let checker = Arc::clone(&shell);
         let target = drive.clone();
         let ejected = crate::ask::on_thread("eject", move || {
@@ -565,7 +575,6 @@ impl Workspace {
             let result = ejected
                 .await
                 .unwrap_or(Err(crate::shell::ShellError::Unsupported));
-            let name = drive.display().to_string();
             let _ =
                 this.update(cx, |this, cx| {
                     let busy = matches!(
@@ -581,7 +590,7 @@ impl Workspace {
                     let notice = match result {
                         Ok(true) => {
                             this.reload_all_places(cx);
-                            eject_done_notice(optical, &name)
+                            eject_done_notice(say_ejected, &name)
                         }
                         // Windows' own dialog (or the administrator prompt for a mounted VHD) was
                         // cancelled: nothing happened.

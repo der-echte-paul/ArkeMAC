@@ -664,6 +664,16 @@ impl Sidebar {
         // A drive: what the number on the right is, as File Explorer's navigation pane tells.
         let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
+        // On macOS this reads the places snapshot, never the device itself.
+        let eject = cfg!(target_os = "macos")
+            && depth == 0
+            && !favorite
+            && matches!(icon, TreeIcon::Place(Icon::Drive))
+            && self
+                .props
+                .view
+                .as_ref()
+                .is_some_and(|view| view.read(cx).services.shell.is_ejectable(path));
         // A mapped drive that isn't connected (#1972): its icon has a cross, its name is dimmed, and
         // the words for it are in the tooltip and read out. Only a place can be one.
         let state = match icon {
@@ -679,7 +689,12 @@ impl Sidebar {
         } else if unconnected {
             Some(SharedString::from(spoken()))
         } else {
-            self.cut_off_tip(&label, indent, cx)
+            let extra = if eject {
+                theme::h_ctl_xs() + theme::s_4()
+            } else {
+                Pixels::ZERO
+            };
+            self.cut_off_tip(&label, indent + extra, cx)
         };
         let key = tree_key(favorite, depth, path);
         if !here
@@ -745,6 +760,7 @@ impl Sidebar {
                     Some(input) => crate::place_names::rename_box(input),
                     None => tree_label(label, space).into_any_element(),
                 })
+                .when(eject, |row| row.child(eject_button(Rc::clone(&shared), cx)))
                 // A favorite's own row takes drops where it is drawn in the list
                 // (`Self::pin_list_row`), which knows its place there.
                 .when(!(favorite && depth == 0), |d| {
@@ -1581,6 +1597,25 @@ pub(in crate::workspace) fn place_default_name(
         .iter()
         .any(|p| same(&p.url))
         .then(|| remote_label(path))
+}
+
+fn eject_button(path: Rc<Path>, cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
+    let label = t!("sidebar.eject").into_owned();
+    IconButton::new(
+        SharedString::from(format!("eject-{}", path.display())),
+        Icon::Eject,
+        label.clone(),
+    )
+    .size(IconButtonSize::Compact)
+    .icon_color(theme::text_subtle())
+    .into_div()
+    .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+        cx.stop_propagation();
+        cx.emit(SidebarEvent::Action(SidebarAction::EjectDrive(
+            path.to_path_buf(),
+        )));
+    }))
+    .tooltip_below(label)
 }
 
 /// Button next to the Network header: opens Arke's "Add network location" dialog.

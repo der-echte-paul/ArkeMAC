@@ -48,6 +48,7 @@ icons![
     Bolt => "bolt",
     ChevronRight => "chevron-right",
     Drive => "drive",
+    Eject => "eject",
     NetDrive => "net-drive",
     Close => "close",
     Plus => "plus",

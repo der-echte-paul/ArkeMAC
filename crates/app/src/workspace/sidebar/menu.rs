@@ -145,7 +145,7 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::GroupsFor(_) | A::ShelfReveal(_) | A::HistoryJump { .. } | A::TimelineStep { .. } => {
             Icon::Folder
         }
-        A::EjectDrive(_) => Icon::ArrowUp,
+        A::EjectDrive(_) => Icon::Eject,
         A::FormatDrive(_) => Icon::Drive,
         A::DiskCleanup(_) | A::EmptyRecycleBin | A::DeleteWorkspace(_) | A::DeleteUnsavedTabs => {
             Icon::Trash
@@ -872,7 +872,7 @@ impl Workspace {
                 ));
             }
             // A disc can't be formatted or cleaned up here: File Explorer doesn't offer either.
-            if drive && !view.services.shell.is_optical(path) {
+            if drive && !cfg!(target_os = "macos") && !view.services.shell.is_optical(path) {
                 if !is_system_drive(path) {
                     items.push(row(
                         t!("menu.format_drive"),

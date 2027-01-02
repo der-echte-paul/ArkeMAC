@@ -1010,6 +1010,55 @@ fn the_users_folder_has_more_options(cx: &mut TestAppContext) {
     );
 }
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_volume_appears_and_ejects_without_opening_it(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let image = "/Volumes/Tools 1";
+    fs.insert_dir("/start", vec![file("item", 1)]);
+    fs.insert_dir(image, Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    let disk = |label: &str, path: &str| Place {
+        label: label.into(),
+        path: path.into(),
+        kind: PlaceKind::Drive {
+            remote: false,
+            space: None,
+        },
+    };
+    shell.extra_places.lock().push(disk("Macintosh HD", "/"));
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), "/start");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "start", |v| {
+        loaded("/start")(v) && v.places.len() == 2
+    });
+    cx.simulate_resize(gpui::size(gpui::px(1200.), gpui::px(900.)));
+    assert!(sidebar_shows(cx, "Macintosh HD"));
+    assert!(cx.debug_bounds("eject-/").is_none());
+    shell.extra_places.lock().push(disk("Tools", image));
+    shell.ejectable.lock().push(image.into());
+    cx.cx.update(crate::follow_settings::drives_changed);
+    wait(cx, "mounted image", |cx| sidebar_shows(cx, "Tools"));
+    click_drawn(cx, "eject-/Volumes/Tools 1");
+    wait_shell_in(cx, "requested eject", || !shell.ejects.lock().is_empty());
+    assert_eq!(*shell.ejects.lock(), [PathBuf::from(image)]);
+    assert!(view.read_with(cx, |v, _| loaded("/start")(v)));
+    // The fake eject failed (busy). The volume remains available.
+    click_drawn(cx, "sidebar Tools");
+    wait_until(cx, &view, "open image", loaded(image));
+    let menu = row_menu(cx, "Tools");
+    assert!(menu.contains(&t!("sidebar.eject").into_owned()));
+    assert!(!menu.contains(&t!("menu.format_drive").into_owned()));
+    assert!(!menu.contains(&t!("menu.disk_cleanup").into_owned()));
+    cx.simulate_keystrokes("escape");
+    shell
+        .extra_places
+        .lock()
+        .retain(|p| p.path != Path::new(image));
+    cx.cx.update(crate::follow_settings::drives_changed);
+    wait(cx, "unmounted image", |cx| !sidebar_shows(cx, "Tools"));
+}
+
 /// An optical drive (a disc or a mounted image) has no Format or Disk Cleanup, as in File
 /// Explorer.
 #[gpui::test]
