@@ -1181,6 +1181,9 @@ pub(crate) struct Settings {
     /// Saved SFTP, WebDAV and FTP locations (sidebar Network section). Never holds a password:
     /// those stay in Windows Credential Manager.
     pub(crate) remote_places: Vec<RemotePlace>,
+    /// UNC share and preferred drive letter. Credentials stay with Windows.
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub(crate) windows_drives: std::collections::BTreeMap<PathBuf, char>,
     /// Origins (`http://user@host:port`, `ftp://user@host`) the user allowed to connect to
     /// without encryption (plain http, FTP), where the password crosses the network as it is, and
     /// SFTP servers that sign with SHA-1 only (#2465). Per location and per user, never per
@@ -1580,6 +1583,7 @@ impl Default for Settings {
             home_folded: Vec::new(),
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
+            windows_drives: std::collections::BTreeMap::new(),
             insecure_http: Vec::new(),
             dav_redirects: std::collections::BTreeMap::new(),
             place_names: crate::place_names::Names::new(),
@@ -1875,6 +1879,9 @@ impl Settings {
 
 pub(crate) struct SettingsStore {
     pub(crate) settings: Settings,
+    /// Session-only Windows mappings, including letters Windows has released.
+    #[cfg(any(windows, test))]
+    pub(crate) disconnected_drives: Vec<crate::mapped_drives::Mapping>,
     /// SMB drives disconnected through Arke, kept in memory only until quit.
     #[cfg(target_os = "macos")]
     pub(crate) disconnected_smb: Vec<crate::platform::smb::Address>,
@@ -1964,6 +1971,8 @@ impl SettingsStore {
             settings: Settings::default(),
             #[cfg(target_os = "macos")]
             disconnected_smb: Vec::new(),
+            #[cfg(any(windows, test))]
+            disconnected_drives: Vec::new(),
             state,
             loaded: false,
             last_session_folder: None,

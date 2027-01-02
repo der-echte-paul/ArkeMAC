@@ -150,6 +150,14 @@ pub(crate) fn network_locations(store: &SettingsStore, places: &[Place]) -> Vec<
     };
     #[cfg(target_os = "macos")]
     let mut temporary: Vec<_> = store.disconnected_smb.iter().collect();
+    #[cfg(any(windows, test))]
+    for drive in crate::mapped_drives::Mapping::missing(store, places) {
+        if !listed_among(places, &drive.share) {
+            out.retain(|(path, _)| !arke_core::path::same(path, &drive.share));
+            let label = shown_name(names, &drive.share).unwrap_or_else(|| drive.label());
+            out.push((drive.share, label));
+        }
+    }
     for p in &store.settings.remote_places {
         #[cfg(target_os = "macos")]
         if let Some(address) = p

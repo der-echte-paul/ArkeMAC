@@ -37,6 +37,8 @@ struct Look {
     locked: bool,
     /// A mapped drive Windows remembers but hasn't connected, or one out of reach.
     unconnected: bool,
+    #[cfg(any(windows, test))]
+    mapping: Option<crate::mapped_drives::Mapping>,
 }
 
 /// The icon a drive was given, at [`FRAMES`].
@@ -79,6 +81,11 @@ fn with_look<T>(root: &Path, read: impl FnOnce(&Look) -> T) -> Option<T> {
         .iter()
         .find(|look| same_root(&look.root, root))
         .map(read)
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn mapping(root: &Path) -> Option<crate::mapped_drives::Mapping> {
+    with_look(root, |look| look.mapping.clone()).flatten()
 }
 
 /// Whether the drive at `root` was found locked. Cheap: for drawing.
@@ -164,6 +171,8 @@ fn note(root: &Path, now: bool, field: fn(&mut Look) -> &mut bool) -> bool {
             own: None,
             locked: false,
             unconnected: false,
+            #[cfg(any(windows, test))]
+            mapping: None,
         };
         *field(&mut look) = true;
         looks.push(look);
@@ -252,6 +261,12 @@ fn read(shell: &dyn Shell, ask: Ask) -> Look {
         unconnected: ask.remote
             && (shell.is_drive_unconnected(&ask.root)
                 || is_unconnected(&ask.root) && shell.is_connection_lost(&ask.root)),
+        #[cfg(any(windows, test))]
+        mapping: if ask.remote {
+            crate::mapped_drives::Mapping::read(shell, &ask.root)
+        } else {
+            None
+        },
         root: ask.root,
     }
 }
@@ -277,7 +292,14 @@ fn own_frames(shell: &dyn Shell, file: &Path, index: i32) -> Option<OwnIcon> {
 fn keep(new: Look, cx: &mut App) {
     let shows = |look: &Look| {
         let own = look.own.as_ref().map(|own| own.stamp);
-        (look.kind, look.locked, look.unconnected, own)
+        (
+            look.kind,
+            look.locked,
+            look.unconnected,
+            own,
+            #[cfg(any(windows, test))]
+            look.mapping.clone(),
+        )
     };
     // One not kept yet is drawn as the plain drive.
     if with_look(&new.root, shows).unwrap_or_default() == shows(&new) {
@@ -390,6 +412,7 @@ mod tests {
             root: root.to_path_buf(),
             kind: DriveLook::default(),
             own: None,
+            mapping: None,
             locked: false,
             unconnected,
         };
@@ -411,6 +434,7 @@ mod tests {
             root: PathBuf::from(r"W:\"),
             kind,
             own: None,
+            mapping: None,
             locked: false,
             unconnected: false,
         };

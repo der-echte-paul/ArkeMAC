@@ -133,6 +133,8 @@ mod low_memory;
 mod mac_documents;
 #[cfg(target_os = "macos")]
 mod mac_menu;
+#[cfg(any(windows, test))]
+mod mapped_drives;
 mod media;
 mod media_budget;
 mod menu_entries;
