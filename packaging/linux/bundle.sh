@@ -5,7 +5,7 @@
 #
 # - arke-<version>-linux-<arch>.tar.gz: arke.app/ with bin/arke, bin/arke-video-host (Quick
 #   Look's video player, built beside arke: crates/video-host), the menu entry, the icons and
-#   the license texts. install.sh puts it in ~/.local; Arke updates itself from it (update.rs).
+#   the license texts. install.sh puts it in ~/.local.
 # - with nFPM on the PATH (or NFPM naming it): the same program as
 #   arke-<version>-linux-<arch>.deb, .rpm and .pkg.tar.zst (nfpm.yaml). Those also hold
 #   /usr/share/arke/packaged-by, so Arke leaves their updates to the package manager.
