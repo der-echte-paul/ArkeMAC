@@ -18,6 +18,8 @@ use crate::archive_password::{
 };
 use crate::explorer::Explorer;
 use crate::motion::Leaving;
+#[cfg(target_os = "macos")]
+use crate::net_dialog::MountTarget;
 use crate::net_dialog::{NetDialog, NetDialogEvent, NetDialogKind};
 use crate::settings::SettingsStore;
 
@@ -120,7 +122,10 @@ impl Workspace {
         else {
             return false;
         };
-        self.open_net_dialog(NetDialogKind::Mount { address, new_tab }, None, window, cx);
+        let target = new_tab.map_or(MountTarget::Current, |activate| MountTarget::NewTab {
+            activate,
+        });
+        self.open_net_dialog(NetDialogKind::Mount { address, target }, None, window, cx);
         true
     }
 
@@ -319,7 +324,7 @@ impl Workspace {
             NetDialogEvent::Mounted {
                 folder,
                 save,
-                new_tab,
+                target,
             } => {
                 if let Some(url) = save {
                     SettingsStore::global(cx).update(cx, |s, cx| {
@@ -336,10 +341,18 @@ impl Workspace {
                     });
                 }
                 self.reload_all_places(cx);
-                if let Some(activate) = new_tab {
-                    self.open_folder_tab(folder.clone(), self.end_of_tabs(), *activate, window, cx);
-                } else {
-                    self.navigate_active(folder.clone(), window, cx);
+                match target {
+                    MountTarget::Current => self.navigate_active(folder.clone(), window, cx),
+                    MountTarget::NewTab { activate } => {
+                        self.open_folder_tab(
+                            folder.clone(),
+                            self.end_of_tabs(),
+                            *activate,
+                            window,
+                            cx,
+                        );
+                    }
+                    MountTarget::Reconnect => {}
                 }
             }
             NetDialogEvent::Connected { not_remembered } => {

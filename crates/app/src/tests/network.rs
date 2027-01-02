@@ -745,20 +745,30 @@ fn smb_is_not_offered_where_the_shell_cannot_connect_to_it(cx: &mut TestAppConte
 
 #[cfg(target_os = "macos")]
 #[gpui::test]
-fn mac_smb_button_disconnects_only_the_mounted_share(cx: &mut TestAppContext) {
+fn mac_smb_button_disconnects_and_reconnects_without_navigating(cx: &mut TestAppContext) {
+    use crate::platform::smb;
     let fs = FakeFs::new();
     let root = "/Volumes/Docs-1";
+    let _mount = smb::test_mount("//user@nas/Docs", Path::new(root));
     fs.insert_dir("/start", vec![file("item", 1)]);
     fs.insert_dir(root, Vec::new());
-    let shell = Arc::new(FakeShell::default());
-    shell.extra_places.lock().push(Place {
+    let shell = Arc::new(FakeShell {
+        smb_mounter: Some(|address| {
+            assert!(!arke_core::fs::is_ui_thread());
+            assert_eq!(address.url(), Path::new("smb://nas/Docs"));
+            Ok(Some("/Volumes/Docs-1".into()))
+        }),
+        ..Default::default()
+    });
+    let drive = Place {
         label: "Docs".into(),
         path: root.into(),
         kind: PlaceKind::Drive {
             remote: true,
             space: None,
         },
-    });
+    };
+    shell.extra_places.lock().push(drive.clone());
     let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), "/start");
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "mounted", |v| {
@@ -774,12 +784,20 @@ fn mac_smb_button_disconnects_only_the_mounted_share(cx: &mut TestAppContext) {
     let saved = settings(cx).remote_places;
     super::screen::connect(cx);
     let buttons = |cx: &mut VisualTestContext| {
-        Screen::read(cx)
-            .with_role("Button")
-            .filter(|node| node.label() == t!("sidebar.disconnect_drive"))
-            .count()
+        let screen = Screen::read(cx);
+        let count = |label: &str| {
+            screen
+                .with_role("Button")
+                .filter(|node| node.label() == label)
+                .count()
+        };
+        (
+            count(&t!("sidebar.disconnect_drive")),
+            count(&t!("sidebar.reconnect_drive")),
+        )
     };
-    assert_eq!(buttons(cx), 1, "saved URLs have no disconnect button");
+    assert_eq!(buttons(cx), (1, 0));
+    let position = cx.debug_bounds("eject-/Volumes/Docs-1").unwrap().center();
     // The next places read after a successful disconnect sees only the saved URL.
     shell.extra_places.lock().clear();
     click_drawn(cx, "eject-/Volumes/Docs-1");
@@ -789,7 +807,17 @@ fn mac_smb_button_disconnects_only_the_mounted_share(cx: &mut TestAppContext) {
     assert_eq!(*shell.net_disconnects.lock(), [PathBuf::from(root)]);
     assert!(shell.ejects.lock().is_empty());
     assert!(view.read_with(cx, |v, _| loaded("/start")(v)));
-    assert_eq!(buttons(cx), 0);
+    assert_eq!(buttons(cx), (0, 1));
+    let reconnect = "reconnect-smb://nas/Docs";
+    assert_eq!(cx.debug_bounds(reconnect).unwrap().center(), position);
+    shell.extra_places.lock().push(drive);
+    click_drawn(cx, reconnect);
+    wait_until(cx, &view, "reconnected", |v| {
+        v.places.iter().any(|p| p.path == Path::new(root))
+    });
+    assert_eq!(buttons(cx), (1, 0));
+    assert!(view.read_with(cx, |v, _| loaded("/start")(v)));
+    assert!(ws.read_with(cx, |ws, _| ws.active_view() == &view));
     assert_eq!(settings(cx).remote_places, saved);
 }
 

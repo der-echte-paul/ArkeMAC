@@ -90,6 +90,19 @@ impl Workspace {
         cx: &mut Context<Self>,
     ) {
         match event {
+            #[cfg(target_os = "macos")]
+            SidebarEvent::Reconnect(address) => {
+                use crate::net_dialog::{MountTarget, NetDialogKind};
+                self.open_net_dialog(
+                    NetDialogKind::Mount {
+                        address: address.clone(),
+                        target: MountTarget::Reconnect,
+                    },
+                    None,
+                    window,
+                    cx,
+                );
+            }
             SidebarEvent::Open { path, modifiers } => {
                 self.open_clicked(path.clone(), *modifiers, window, cx);
             }

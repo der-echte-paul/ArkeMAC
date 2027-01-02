@@ -1487,6 +1487,24 @@ sidebar.disconnect_drive:
   uk: Відключити мережевий диск
   sk: Odpojiť sieťovú jednotku
   cs: Odpojit síťovou jednotku
+sidebar.reconnect_drive:
+  en: Reconnect network drive
+  zh-TW: 重新連線網路磁碟機
+  zh-CN: 重新连接网络驱动器
+  de: Netzlaufwerk wieder verbinden
+  es: Volver a conectar la unidad de red
+  pt-BR: Reconectar unidade de rede
+  ja: ネットワーク ドライブに再接続
+  ru: Повторно подключить сетевой диск
+  fr: Reconnecter le lecteur réseau
+  ko: 네트워크 드라이브 다시 연결
+  th: เชื่อมต่อไดรฟ์เครือข่ายอีกครั้ง
+  vi: Kết nối lại ổ đĩa mạng
+  it: Riconnetti unità di rete
+  pl: Połącz ponownie dysk sieciowy
+  uk: Повторно підключити мережевий диск
+  sk: Znova pripojiť sieťovú jednotku
+  cs: Znovu připojit síťovou jednotku
 sidebar.drive_unconnected:
   en: Not connected
   zh-TW: "未連線"

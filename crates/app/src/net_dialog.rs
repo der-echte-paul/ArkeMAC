@@ -53,6 +53,15 @@ pub(crate) fn bind_keys(cx: &mut App) {
     cx.bind_keys([KeyBinding::new("escape", NetDialogCancel, Some(CONTEXT))]);
 }
 
+/// A sidebar reconnect only mounts the share, leaving the current tab alone.
+#[cfg(target_os = "macos")]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum MountTarget {
+    Current,
+    NewTab { activate: bool },
+    Reconnect,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogKind {
     /// Sign in to this share
@@ -61,7 +70,7 @@ pub(crate) enum NetDialogKind {
     #[cfg(target_os = "macos")]
     Mount {
         address: crate::platform::smb::Address,
-        new_tab: Option<bool>,
+        target: MountTarget,
     },
     /// Add a network location: map a drive (`letters` are the unused drive letters) or add an
     /// SFTP, WebDAV or FTP server
@@ -82,7 +91,7 @@ pub(crate) enum NetDialogEvent {
     Mounted {
         folder: PathBuf,
         save: Option<PathBuf>,
-        new_tab: Option<bool>,
+        target: MountTarget,
     },
     /// Connected to an SFTP, WebDAV or FTP server; `save` adds it to the sidebar.
     RemoteConnected {
@@ -508,8 +517,8 @@ impl NetDialog {
         let Some(mount) = self.shell.smb_mounter() else {
             return;
         };
-        let (address, save, new_tab) = match &self.kind {
-            NetDialogKind::Mount { address, new_tab } => (address.clone(), None, *new_tab),
+        let (address, save, target) = match &self.kind {
+            NetDialogKind::Mount { address, target } => (address.clone(), None, *target),
             NetDialogKind::Map { .. } => {
                 let Some(address) = Address::parse(&self.folder.read(cx).committed_text()) else {
                     self.error = Some(t!("net.need_smb").into_owned().into());
@@ -517,7 +526,7 @@ impl NetDialog {
                     return;
                 };
                 let save = address.url();
-                (address, Some(save), None)
+                (address, Some(save), MountTarget::Current)
             }
             _ => return,
         };
@@ -536,7 +545,7 @@ impl NetDialog {
                     Some(Ok(Some(folder))) => cx.emit(NetDialogEvent::Mounted {
                         folder,
                         save,
-                        new_tab,
+                        target,
                     }),
                     Some(Ok(None)) => this.cancel(cx),
                     Some(Err(error)) => this.error = Some(error.to_string().into()),

@@ -76,16 +76,18 @@ impl From<Option<Icon>> for TreeIcon {
     }
 }
 
-/// Only mounted drives have these controls. A saved location can have the same icon.
+/// The right edge of a drive row, also used to reconnect a saved SMB share.
 #[derive(Default)]
 pub(super) struct DriveRow {
     space: Option<DriveSpace>,
-    eject: Option<Eject>,
+    button: Option<DriveButton>,
 }
 
-enum Eject {
-    Volume,
-    Share,
+enum DriveButton {
+    Eject,
+    Disconnect,
+    #[cfg(target_os = "macos")]
+    Reconnect(crate::platform::smb::Address),
 }
 
 /// Free space shown on a drive row: the text on the right and the used share for the bar.
@@ -674,7 +676,7 @@ impl Sidebar {
             self.place_rename_box(path)
         };
         // A drive: what the number on the right is, as File Explorer's navigation pane tells.
-        let DriveRow { space, eject } = drive.unwrap_or_default();
+        let DriveRow { space, button } = drive.unwrap_or_default();
         let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
         // A mapped drive that isn't connected (#1972): its icon has a cross, its name is dimmed, and
@@ -692,7 +694,7 @@ impl Sidebar {
         } else if unconnected {
             Some(SharedString::from(spoken()))
         } else {
-            let extra = if eject.is_some() {
+            let extra = if button.is_some() {
                 theme::h_ctl_xs() + theme::s_4()
             } else {
                 Pixels::ZERO
@@ -763,7 +765,7 @@ impl Sidebar {
                     Some(input) => crate::place_names::rename_box(input),
                     None => tree_label(label, space).into_any_element(),
                 })
-                .when_some(eject, |row, action| row.child(eject_button(Rc::clone(&shared), action, cx)))
+                .when_some(button, |row, action| row.child(drive_button(Rc::clone(&shared), action, cx)))
                 // A favorite's own row takes drops where it is drawn in the list
                 // (`Self::pin_list_row`), which knows its place there.
                 .when(!(favorite && depth == 0), |d| {
@@ -1305,10 +1307,25 @@ impl Sidebar {
         let locations =
             crate::place_names::network_locations(SettingsStore::global(cx).read(cx), places);
         for (path, label) in locations {
+            #[cfg(target_os = "macos")]
+            let drive =
+                path.to_str()
+                    .and_then(crate::platform::smb::Address::parse)
+                    .filter(|_| {
+                        self.props.view.as_ref().is_some_and(|view| {
+                            view.read(cx).services.shell.smb_mounter().is_some()
+                        })
+                    })
+                    .map(|address| DriveRow {
+                        space: None,
+                        button: Some(DriveButton::Reconnect(address)),
+                    });
+            #[cfg(not(target_os = "macos"))]
+            let drive = None;
             self.render_tree(
                 &path,
                 label,
-                None,
+                drive,
                 TreeIcon::Place(Icon::NetDrive),
                 0,
                 None,
@@ -1352,16 +1369,16 @@ impl Sidebar {
         };
         // macOS lists mounted SMB shares as drives. Saved URLs and recent
         // locations are rendered separately, without a disconnect button.
-        let eject = if !cfg!(target_os = "macos") {
+        let button = if !cfg!(target_os = "macos") {
             None
         } else if remote {
-            Some(Eject::Share)
+            Some(DriveButton::Disconnect)
         } else {
             self.props
                 .view
                 .as_ref()
                 .is_some_and(|view| view.read(cx).services.shell.is_ejectable(&place.path))
-                .then_some(Eject::Volume)
+                .then_some(DriveButton::Eject)
         };
         // A finished disc is always full, which is no news.
         let space = crate::drive_looks::shown_space(&place.path, space)
@@ -1376,7 +1393,7 @@ impl Sidebar {
                     bytes: (free, total),
                 }
             });
-        Some(DriveRow { space, eject })
+        Some(DriveRow { space, button })
     }
 }
 
@@ -1617,22 +1634,21 @@ pub(in crate::workspace) fn place_default_name(
         .then(|| remote_label(path))
 }
 
-fn eject_button(
+fn drive_button(
     path: Rc<Path>,
-    action: Eject,
+    action: DriveButton,
     cx: &mut Context<Sidebar>,
 ) -> impl IntoElement + use<> {
-    let (label, run): (_, fn(PathBuf) -> SidebarAction) = match action {
-        Eject::Volume => (t!("sidebar.eject"), SidebarAction::EjectDrive),
-        Eject::Share => (
-            t!("sidebar.disconnect_drive"),
-            SidebarAction::DisconnectDrive,
-        ),
+    let (id, icon, label) = match action {
+        DriveButton::Eject => ("eject", Icon::Eject, t!("sidebar.eject")),
+        DriveButton::Disconnect => ("eject", Icon::Eject, t!("sidebar.disconnect_drive")),
+        #[cfg(target_os = "macos")]
+        DriveButton::Reconnect(_) => ("reconnect", Icon::Link, t!("sidebar.reconnect_drive")),
     };
     let label = label.into_owned();
     IconButton::new(
-        SharedString::from(format!("eject-{}", path.display())),
-        Icon::Eject,
+        SharedString::from(format!("{id}-{}", path.display())),
+        icon,
         label.clone(),
     )
     .size(IconButtonSize::Compact)
@@ -1640,7 +1656,16 @@ fn eject_button(
     .into_div()
     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
         cx.stop_propagation();
-        cx.emit(SidebarEvent::Action(run(path.to_path_buf())));
+        cx.emit(match &action {
+            DriveButton::Eject => {
+                SidebarEvent::Action(SidebarAction::EjectDrive(path.to_path_buf()))
+            }
+            DriveButton::Disconnect => {
+                SidebarEvent::Action(SidebarAction::DisconnectDrive(path.to_path_buf()))
+            }
+            #[cfg(target_os = "macos")]
+            DriveButton::Reconnect(address) => SidebarEvent::Reconnect(address.clone()),
+        });
     }))
     .tooltip_below(label)
 }

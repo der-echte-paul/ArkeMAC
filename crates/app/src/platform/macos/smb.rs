@@ -202,6 +202,19 @@ pub(crate) fn listed(address: &Address) -> Option<PathBuf> {
     address.folder(&LISTED.read())
 }
 
+/// Give a fake shell's volume the address that macOS normally supplies.
+#[cfg(test)]
+pub(crate) fn test_mount(source: &str, root: &Path) -> impl Drop {
+    struct Listed(PathBuf);
+    impl Drop for Listed {
+        fn drop(&mut self) {
+            LISTED.write().retain(|m| m.root != self.0);
+        }
+    }
+    LISTED.write().push(Mount::parse(source, root).unwrap());
+    Listed(root.into())
+}
+
 pub(super) fn drives() -> impl Iterator<Item = (PathBuf, u32)> {
     mounts().into_iter().map(|m| (m.root, 4))
 }

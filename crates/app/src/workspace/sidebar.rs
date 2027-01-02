@@ -935,6 +935,8 @@ impl Sidebar {
 /// (which lists it with the window's services) or build a menu that names tabs itself. The
 /// workspace subscribes to these. More come as more of the sidebar draws itself.
 pub(super) enum SidebarEvent {
+    #[cfg(target_os = "macos")]
+    Reconnect(crate::platform::smb::Address),
     /// A row of `path` was clicked (`modifiers`: Ctrl opens it in a new tab).
     Open {
         path: PathBuf,
