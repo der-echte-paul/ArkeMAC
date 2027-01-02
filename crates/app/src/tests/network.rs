@@ -745,6 +745,56 @@ fn smb_is_not_offered_where_the_shell_cannot_connect_to_it(cx: &mut TestAppConte
 
 #[cfg(target_os = "macos")]
 #[gpui::test]
+fn mac_smb_button_disconnects_only_the_mounted_share(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let root = "/Volumes/Docs-1";
+    fs.insert_dir("/start", vec![file("item", 1)]);
+    fs.insert_dir(root, Vec::new());
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        label: "Docs".into(),
+        path: root.into(),
+        kind: PlaceKind::Drive {
+            remote: true,
+            space: None,
+        },
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), "/start");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "mounted", |v| {
+        loaded("/start")(v) && v.places.len() == 2
+    });
+    super::kit::change(cx, |st| {
+        st.save_remote_place(crate::settings::RemotePlace {
+            url: "smb://nas/Docs".into(),
+            key_file: None,
+            other: Default::default(),
+        });
+    });
+    let saved = settings(cx).remote_places;
+    super::screen::connect(cx);
+    let buttons = |cx: &mut VisualTestContext| {
+        Screen::read(cx)
+            .with_role("Button")
+            .filter(|node| node.label() == t!("sidebar.disconnect_drive"))
+            .count()
+    };
+    assert_eq!(buttons(cx), 1, "saved URLs have no disconnect button");
+    // The next places read after a successful disconnect sees only the saved URL.
+    shell.extra_places.lock().clear();
+    click_drawn(cx, "eject-/Volumes/Docs-1");
+    wait_until(cx, &view, "disconnected", |v| {
+        !v.places.iter().any(|p| p.path == Path::new(root))
+    });
+    assert_eq!(*shell.net_disconnects.lock(), [PathBuf::from(root)]);
+    assert!(shell.ejects.lock().is_empty());
+    assert!(view.read_with(cx, |v, _| loaded("/start")(v)));
+    assert_eq!(buttons(cx), 0);
+    assert_eq!(settings(cx).remote_places, saved);
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
 fn mac_smb_saves_only_added_shares_and_opens_system_mounts(cx: &mut TestAppContext) {
     use crate::net_dialog::NetDialogKind;
     use crate::platform::smb::Address;

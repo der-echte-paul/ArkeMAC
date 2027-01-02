@@ -76,8 +76,20 @@ impl From<Option<Icon>> for TreeIcon {
     }
 }
 
+/// Only mounted drives have these controls. A saved location can have the same icon.
+#[derive(Default)]
+pub(super) struct DriveRow {
+    space: Option<DriveSpace>,
+    eject: Option<Eject>,
+}
+
+enum Eject {
+    Volume,
+    Share,
+}
+
 /// Free space shown on a drive row: the text on the right and the used share for the bar.
-pub(super) struct DriveSpace {
+struct DriveSpace {
     free: String,
     used: f32,
     /// Free and total bytes, for the row's tooltip.
@@ -620,7 +632,7 @@ impl Sidebar {
         &self,
         path: &Path,
         label: String,
-        space: Option<DriveSpace>,
+        drive: Option<DriveRow>,
         icon: TreeIcon,
         depth: usize,
         parent: Option<&SharedString>,
@@ -662,18 +674,9 @@ impl Sidebar {
             self.place_rename_box(path)
         };
         // A drive: what the number on the right is, as File Explorer's navigation pane tells.
+        let DriveRow { space, eject } = drive.unwrap_or_default();
         let space_tip = space.as_ref().map(|s| s.bytes);
         let indent = tree_indent() * depth as f32;
-        // On macOS this reads the places snapshot, never the device itself.
-        let eject = cfg!(target_os = "macos")
-            && depth == 0
-            && !favorite
-            && matches!(icon, TreeIcon::Place(Icon::Drive))
-            && self
-                .props
-                .view
-                .as_ref()
-                .is_some_and(|view| view.read(cx).services.shell.is_ejectable(path));
         // A mapped drive that isn't connected (#1972): its icon has a cross, its name is dimmed, and
         // the words for it are in the tooltip and read out. Only a place can be one.
         let state = match icon {
@@ -689,7 +692,7 @@ impl Sidebar {
         } else if unconnected {
             Some(SharedString::from(spoken()))
         } else {
-            let extra = if eject {
+            let extra = if eject.is_some() {
                 theme::h_ctl_xs() + theme::s_4()
             } else {
                 Pixels::ZERO
@@ -760,7 +763,7 @@ impl Sidebar {
                     Some(input) => crate::place_names::rename_box(input),
                     None => tree_label(label, space).into_any_element(),
                 })
-                .when(eject, |row| row.child(eject_button(Rc::clone(&shared), cx)))
+                .when_some(eject, |row, action| row.child(eject_button(Rc::clone(&shared), action, cx)))
                 // A favorite's own row takes drops where it is drawn in the list
                 // (`Self::pin_list_row`), which knows its place there.
                 .when(!(favorite && depth == 0), |d| {
@@ -1325,24 +1328,6 @@ impl Sidebar {
         out: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        let icon = place_icon(place.kind);
-        let space = match place.kind {
-            // A finished disc is always full, which is no news.
-            PlaceKind::Drive { space, .. } => crate::drive_looks::shown_space(&place.path, space)
-                .filter(|&(free, total)| {
-                    total > 0 && !(free == 0 && crate::drive_looks::kind(&place.path).is_disc())
-                }),
-            _ => None,
-        };
-        // Drives get free space on the right and a thin usage bar under the label.
-        let space = space.map(|(free, total)| {
-            let used = 1. - free as f32 / total as f32;
-            DriveSpace {
-                free: arke_core::format::format_size(free),
-                used: used.clamp(0., 1.),
-                bytes: (free, total),
-            }
-        });
         let label = crate::place_names::place_label(
             &SettingsStore::global(cx).read(cx).settings.place_names,
             place,
@@ -1350,8 +1335,8 @@ impl Sidebar {
         self.render_tree(
             &place.path,
             label,
-            space,
-            TreeIcon::Place(icon),
+            self.drive_row(place, cx),
+            TreeIcon::Place(place_icon(place.kind)),
             0,
             None,
             current,
@@ -1359,6 +1344,39 @@ impl Sidebar {
             out,
             cx,
         );
+    }
+
+    fn drive_row(&self, place: &Place, cx: &App) -> Option<DriveRow> {
+        let PlaceKind::Drive { remote, space } = place.kind else {
+            return None;
+        };
+        // macOS lists mounted SMB shares as drives. Saved URLs and recent
+        // locations are rendered separately, without a disconnect button.
+        let eject = if !cfg!(target_os = "macos") {
+            None
+        } else if remote {
+            Some(Eject::Share)
+        } else {
+            self.props
+                .view
+                .as_ref()
+                .is_some_and(|view| view.read(cx).services.shell.is_ejectable(&place.path))
+                .then_some(Eject::Volume)
+        };
+        // A finished disc is always full, which is no news.
+        let space = crate::drive_looks::shown_space(&place.path, space)
+            .filter(|&(free, total)| {
+                total > 0 && !(free == 0 && crate::drive_looks::kind(&place.path).is_disc())
+            })
+            .map(|(free, total)| {
+                let used = 1. - free as f32 / total as f32;
+                DriveSpace {
+                    free: arke_core::format::format_size(free),
+                    used: used.clamp(0., 1.),
+                    bytes: (free, total),
+                }
+            });
+        Some(DriveRow { space, eject })
     }
 }
 
@@ -1599,8 +1617,19 @@ pub(in crate::workspace) fn place_default_name(
         .then(|| remote_label(path))
 }
 
-fn eject_button(path: Rc<Path>, cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
-    let label = t!("sidebar.eject").into_owned();
+fn eject_button(
+    path: Rc<Path>,
+    action: Eject,
+    cx: &mut Context<Sidebar>,
+) -> impl IntoElement + use<> {
+    let (label, run): (_, fn(PathBuf) -> SidebarAction) = match action {
+        Eject::Volume => (t!("sidebar.eject"), SidebarAction::EjectDrive),
+        Eject::Share => (
+            t!("sidebar.disconnect_drive"),
+            SidebarAction::DisconnectDrive,
+        ),
+    };
+    let label = label.into_owned();
     IconButton::new(
         SharedString::from(format!("eject-{}", path.display())),
         Icon::Eject,
@@ -1611,9 +1640,7 @@ fn eject_button(path: Rc<Path>, cx: &mut Context<Sidebar>) -> impl IntoElement +
     .into_div()
     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
         cx.stop_propagation();
-        cx.emit(SidebarEvent::Action(SidebarAction::EjectDrive(
-            path.to_path_buf(),
-        )));
+        cx.emit(SidebarEvent::Action(run(path.to_path_buf())));
     }))
     .tooltip_below(label)
 }
