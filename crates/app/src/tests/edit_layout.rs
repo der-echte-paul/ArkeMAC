@@ -82,6 +82,16 @@ fn drag(cx: &mut VisualTestContext, from: &str, to: &str) {
     settle(cx);
 }
 
+fn prepare_editor(cx: &mut VisualTestContext) {
+    change(cx, |st| {
+        st.layout_tip_seen = true;
+        // Leave room for the pen beside the macOS window controls.
+        if cfg!(target_os = "macos") {
+            st.sidebar_width = 300.;
+        }
+    });
+}
+
 /// A wide window on [`HERE`], the editor's tip already seen.
 fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, Entity<Explorer>, &mut VisualTestContext) {
     let fs = FakeFs::new();
@@ -93,7 +103,7 @@ fn open(cx: &mut TestAppContext) -> (Entity<Workspace>, Entity<Explorer>, &mut V
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(HERE));
     cx.simulate_resize(size(px(1600.), px(900.)));
-    change(cx, |st| st.layout_tip_seen = true);
+    prepare_editor(cx);
     (ws, view, cx)
 }
 
@@ -488,7 +498,7 @@ fn a_dragged_button_does_not_scroll_the_files_under_it(cx: &mut TestAppContext) 
     let view = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &view, "load", loaded(HERE));
     cx.simulate_resize(size(px(1600.), px(900.)));
-    change(cx, |st| st.layout_tip_seen = true);
+    prepare_editor(cx);
     edit(cx);
     let first = bounds(cx, "row-0");
     let tray = bounds(cx, "layout-tray");

@@ -716,13 +716,13 @@ fn sections_hide_from_their_heading_and_come_back(cx: &mut TestAppContext) {
         st.pinned = vec![p("c")];
     });
     refresh(cx);
-    let this_pc = t!("sidebar.this_pc").into_owned();
+    let this_pc = crate::layout::Item::ThisPc.name().into_owned();
     let favorites = t!("sidebar.favorites").into_owned();
     let show = t!("layout.show_hidden").into_owned();
 
     let at = bounds(cx, "this-pc-header").center();
     right_click(cx, at);
-    let hide = hide_label("sidebar.this_pc");
+    let hide = t!("layout.hide_item", name = &this_pc).into_owned();
     assert_eq!(menu(&ws, cx), Some(heading_menu(&hide, true, true)));
     pick(&ws, cx, &hide);
     assert_eq!(current(cx).hidden_sections, vec![SidebarSection::ThisPc]);
@@ -790,7 +790,7 @@ fn show_hidden_items_opens_on_hover(cx: &mut TestAppContext) {
     change(cx, |st| st.hidden_sections = vec![SidebarSection::ThisPc]);
     refresh(cx);
     let show = t!("layout.show_hidden").into_owned();
-    let this_pc = t!("sidebar.this_pc").into_owned();
+    let this_pc = crate::layout::Item::ThisPc.name().into_owned();
 
     let at = bounds(cx, "tab-list-end").center();
     right_click(cx, at);
@@ -1067,10 +1067,10 @@ fn network_hides_and_comes_back(cx: &mut TestAppContext) {
 /// click (#465): a section hidden from its own heading comes back from any other's.
 fn heading_opens_the_sections_menu(cx: &mut TestAppContext, heading: &'static str) {
     let (ws, cx) = window(cx);
-    let this_pc = t!("sidebar.this_pc").into_owned();
+    let this_pc = crate::layout::Item::ThisPc.name().into_owned();
     let at = bounds(cx, "this-pc-header").center();
     right_click(cx, at);
-    pick(&ws, cx, &hide_label("sidebar.this_pc"));
+    pick(&ws, cx, &t!("layout.hide_item", name = &this_pc));
     assert_eq!(current(cx).hidden_sections, vec![SidebarSection::ThisPc]);
     show_again(&ws, cx, heading, &this_pc);
     assert!(current(cx).hidden_sections.is_empty());
