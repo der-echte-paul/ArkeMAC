@@ -13,15 +13,6 @@ pub(crate) fn get_text(url: &str, headers: &[&str]) -> Result<String, HttpError>
     arke_platform::linux::http::get_text(&user_agent(), url, headers)
 }
 
-/// [`get_text`] through the HTTP proxy `proxy` (`host:port`) when given.
-pub(crate) fn get_text_via(
-    url: &str,
-    headers: &[&str],
-    proxy: Option<&str>,
-) -> Result<String, HttpError> {
-    arke_platform::linux::http::get_text_via(&user_agent(), url, headers, proxy)
-}
-
 /// GETs `url` into `file`, continuing after what the file already holds (a download stopped
 /// earlier). `progress(done, total)` counts the whole file and returns `false` to stop
 /// ([`HttpError::Stopped`]). Through the HTTP proxy `proxy` (`host:port`) when given.

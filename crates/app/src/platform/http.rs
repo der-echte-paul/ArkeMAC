@@ -15,22 +15,12 @@ pub(super) fn user_agent() -> String {
 
 // Where Arke isn't ported: every request fails.
 #[cfg(not(windows))]
-pub(crate) use super::port::http::{get_resumed_via, get_text, get_text_via};
+pub(crate) use super::port::http::{get_resumed_via, get_text};
 
 /// GETs `url` and returns the body as text.
 #[cfg(windows)]
 pub(crate) fn get_text(url: &str, headers: &[&str]) -> Result<String, HttpError> {
     super::windows::http::get_text(&user_agent(), url, headers)
-}
-
-/// [`get_text`] through the HTTP proxy `proxy` (`host:port`) when given.
-#[cfg(windows)]
-pub(crate) fn get_text_via(
-    url: &str,
-    headers: &[&str],
-    proxy: Option<&str>,
-) -> Result<String, HttpError> {
-    super::windows::http::get_text_via(&user_agent(), url, headers, proxy)
 }
 
 /// GETs `url` into `file`, continuing after what the file already holds (a download stopped

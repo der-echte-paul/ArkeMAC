@@ -36,14 +36,6 @@
 //!                                                 THIRD_PARTY_LICENSES.md); --fast builds the
 //!                                                 `release-fast` profile into dist-fast/, for
 //!                                                 trying a build on a device, never published
-//! cargo xtask publish <stable|rc|nightly> [--number N] [--arch x64|arm64] [--prebuilt]
-//!                                                 build (or with --prebuilt take what is in dist/),
-//!                                                 then upload to GitHub Releases (repo from
-//!                                                 release.toml; needs GITHUB_TOKEN; curl), each
-//!                                                 file Arke downloads signed with
-//!                                                 MINISIGN_SECRET_KEY (.minisig)
-//! cargo xtask sign-check                          check that MINISIGN_SECRET_KEY is the key whose
-//!                                                 public half Arke has, without releasing
 //! cargo xtask gpui-patches <export|apply|check> ...
 //!                                                 keep the GPUI changes in third_party as patch
 //!                                                 files against the crates.io packages
@@ -53,8 +45,7 @@
 //! On Linux `build` makes this machine's architecture (`--arch x86_64|aarch64`):
 //! `arke-<version>-linux-<arch>.tar.gz` and, with nFPM, the .deb, .rpm and Arch packages of the
 //! same program (`packaging/linux/bundle.sh`, see `packaging/linux/README.md`) with its video
-//! host `arke-video-host` beside it, and copies install.sh next to them; `publish --prebuilt`
-//! uploads the Linux files it finds in dist/.
+//! host `arke-video-host` beside it, and copies install.sh next to them.
 //!
 //! Both architectures are built unless `--arch` picks one: `arke-<version>.exe` (x64) and
 //! `arke-<version>-arm64.exe`, and with Inno Setup 6.7.4+ installed (or `ISCC` pointing at
@@ -402,19 +393,6 @@ fn git(args: &[&str]) -> Option<String> {
         .ok()
         .filter(|o| o.status.success())
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-}
-
-/// `repo = "owner/name"` from `release.toml`: the GitHub repo that hosts releases.
-fn releases_repo() -> String {
-    std::fs::read_to_string(root().join("release.toml"))
-        .unwrap_or_default()
-        .lines()
-        .filter(|l| !l.trim_start().starts_with('#'))
-        .find_map(|l| {
-            let (k, v) = l.split_once('=')?;
-            (k.trim() == "repo").then(|| v.trim().trim_matches('"').to_string())
-        })
-        .unwrap_or_default()
 }
 
 fn value_of(args: &[String], name: &str) -> Option<String> {
@@ -809,7 +787,7 @@ fn cmd_version() -> Result<()> {
         "{current} -> {next}: updated Cargo.toml and the changelogs, used {} changesets",
         changes.len()
     );
-    println!("next: git commit, git tag v{next}, cargo xtask publish stable");
+    println!("next: git commit, git tag v{next}, push the tag to GitLab");
     Ok(())
 }
 
@@ -945,8 +923,7 @@ fn linux_names(version: &str, arch: Arch) -> Vec<String> {
         .collect()
 }
 
-/// The per-user Linux installer (`packaging/linux/install.sh`), published with each release, so
-/// `releases/latest/download/install.sh` is the latest one.
+/// The per-user Linux installer for a local bundle.
 const INSTALL_SCRIPT: &str = "install.sh";
 
 /// Packages the Linux `program` for `arch` into `dist` with `packaging/linux/bundle.sh`, each file
@@ -1009,102 +986,6 @@ fn setup_name(version: &str, arch: Arch) -> String {
     format!("arke-{version}{}-setup.exe", arch.suffix)
 }
 
-/// The exes and installers of a stable release by the name without a version that the README's
-/// `https://github.com/<repo>/releases/latest/download/<name>` links use: (name with the version,
-/// name without it), `arke-0.12.0-setup.exe` and `arke-setup.exe`, `arke-0.12.0-arm64.exe` and
-/// `arke-arm64.exe`. GitHub's `latest` link needs one name that stays the same from release to
-/// release. The Linux tarballs too (`arke-linux-x86_64.tar.gz`), for install.sh.
-fn latest_names(version: &str) -> Vec<(String, String)> {
-    let windows = ARCHES.iter().flat_map(|arch| {
-        [
-            (
-                setup_name(version, *arch),
-                format!("arke{}-setup.exe", arch.suffix),
-            ),
-            (exe_name(version, *arch), format!("arke{}.exe", arch.suffix)),
-        ]
-    });
-    let linux = LINUX_ARCHES.iter().map(|arch| {
-        (
-            linux_names(version, *arch).swap_remove(0),
-            format!("arke{}.tar.gz", arch.suffix),
-        )
-    });
-    windows.chain(linux).collect()
-}
-
-/// Makes the fixed-name copies ([`latest_names`]) of a stable release's files next to them, each
-/// with its own `.sha256` naming the fixed file, so they go through the same signing and upload
-/// as the versioned files. Returns the copies; a name whose versioned file wasn't packaged (no
-/// Inno Setup) is skipped.
-fn make_latest_copies(packaged: &[PathBuf], version: &str) -> Result<Vec<PathBuf>> {
-    let mut copies = Vec::new();
-    for (versioned, fixed) in latest_names(version) {
-        let made = packaged.iter().find(|f| {
-            f.file_name()
-                .is_some_and(|n| n.to_string_lossy() == versioned)
-        });
-        if let Some(file) = made {
-            let copy = file.with_file_name(&fixed);
-            std::fs::copy(file, &copy)
-                .with_context(|| format!("copying {} to {}", file.display(), copy.display()))?;
-            write_sha256(&copy)?;
-            copies.push(copy);
-        }
-    }
-    Ok(copies)
-}
-
-/// The release page: the download table, then the notes. Arke's own notes file stays the list.
-/// The Linux row is there when the release has Linux files.
-fn release_page(repo: &str, version: &str, packaged: &[PathBuf], notes: &str) -> String {
-    let linux = packaged
-        .iter()
-        .any(|f| f.to_string_lossy().ends_with(LINUX_FILES[0]));
-    format!("{}\n\n{notes}", download_table(repo, version, linux))
-}
-
-/// The table that opens the release page: the installer and the portable exe for each
-/// architecture, linked to this release's files (`repo` is `owner/name`); with `linux`, a row
-/// with the Linux tarball and packages too (x86_64 under x64, aarch64 under ARM64).
-fn download_table(repo: &str, version: &str, linux: bool) -> String {
-    let link = |file: &str, label: &str| {
-        format!("[{label}](https://github.com/{repo}/releases/download/v{version}/{file})")
-    };
-    let row = |label: &str, name: fn(&str, Arch) -> String| {
-        let cells: Vec<String> = ARCHES
-            .iter()
-            .map(|arch| {
-                let file = name(version, *arch);
-                link(&file, &file)
-            })
-            .collect();
-        format!("| **{label}** | {} |", cells.join(" | "))
-    };
-    let mut table = format!(
-        "| | x64 | ARM64 |\n| --- | --- | --- |\n{}\n{}",
-        row("Installer", setup_name),
-        row("Portable", exe_name)
-    );
-    if linux {
-        let cells: Vec<String> = LINUX_ARCHES
-            .iter()
-            .map(|arch| {
-                let names = linux_names(version, *arch);
-                let labels = ["tar.gz", ".deb", ".rpm", "Arch"];
-                let links: Vec<String> = names
-                    .iter()
-                    .zip(labels)
-                    .map(|(file, label)| link(file, label))
-                    .collect();
-                links.join(" · ")
-            })
-            .collect();
-        let _ = write!(table, "\n| **Linux** | {} |", cells.join(" | "));
-    }
-    table
-}
-
 /// Inno Setup's compiler: `ISCC`, or where its installer puts it.
 fn iscc() -> Option<PathBuf> {
     if let Some(path) = std::env::var_os("ISCC") {
@@ -1143,131 +1024,10 @@ fn write_sha256(file: &Path) -> Result<(String, u64)> {
     Ok((hash, bytes.len() as u64))
 }
 
-/// The update signing key from `MINISIGN_SECRET_KEY` (an unencrypted minisign secret key, as
-/// `minisign -G -W` writes it; the release workflow passes the repository secret). The public half
-/// is built into Arke (`update_sig.rs`).
-fn signing_key() -> Result<minisign::SecretKey> {
-    let text = std::env::var("MINISIGN_SECRET_KEY")
-        .ok()
-        .filter(|t| !t.trim().is_empty())
-        .context("MINISIGN_SECRET_KEY must be set: Arke only installs signed updates")?;
-    secret_key_from(&text)
-}
-
-/// An unencrypted minisign secret key from its text: the whole file or the key line alone. Read
-/// as bytes, not through `SecretKeyBox::into_secret_key`: that checks a checksum the minisign
-/// crate leaves empty in the unencrypted keys it makes, so it took the right key for a wrong
-/// password. Whether the key is the right one is checked by signing with it ([`check_key`]).
-fn secret_key_from(text: &str) -> Result<minisign::SecretKey> {
-    use base64::Engine as _;
-    let line = text
-        .lines()
-        .map(str::trim)
-        .rfind(|l| !l.is_empty() && !l.starts_with("untrusted comment:"))
-        .context("MINISIGN_SECRET_KEY has no key line")?;
-    let bytes = base64::engine::general_purpose::STANDARD
-        .decode(line)
-        .map_err(|e| anyhow!("MINISIGN_SECRET_KEY isn't base64: {e}"))?;
-    minisign::SecretKey::from_bytes(&bytes).map_err(|e| anyhow!("MINISIGN_SECRET_KEY: {e}"))
-}
-
 /// What a signature vouches for besides the bytes: the release asset name and the version, so a
 /// signature can't stand for another file or an older version (`update_sig.rs` checks both).
 fn trusted_comment(asset: &str, version: &str) -> String {
     format!("file:{asset} version:{version}")
-}
-
-/// Signs `file`, published as `asset`, into `dist/<asset>.minisig`; returns that path.
-fn sign(file: &Path, asset: &str, version: &str, key: &minisign::SecretKey) -> Result<PathBuf> {
-    let data = std::fs::File::open(file).with_context(|| format!("reading {}", file.display()))?;
-    let signature = minisign::sign(
-        None,
-        key,
-        data,
-        Some(&trusted_comment(asset, version)),
-        Some("arke update signature"),
-    )
-    .map_err(|e| anyhow!("signing {}: {e}", file.display()))?;
-    // A key that isn't the one built into Arke would publish a release no Arke can update to.
-    let keys = arke_keys()?;
-    let checks = keys.iter().any(|key| {
-        std::fs::File::open(file)
-            .is_ok_and(|data| minisign::verify(key, &signature, data, true, false, false).is_ok())
-    });
-    ensure!(
-        checks,
-        "the signing key doesn't match the update keys in {UPDATE_KEYS_FILE}"
-    );
-    let path = root().join("dist").join(format!("{asset}.minisig"));
-    std::fs::write(&path, signature.to_string())
-        .with_context(|| format!("writing {}", path.display()))?;
-    Ok(path)
-}
-
-/// Whether `key` signs what Arke's update keys accept: signs a few bytes in memory and checks
-/// them. The release checks every file it signs too ([`sign`]); this answers before a release.
-fn check_key(key: &minisign::SecretKey) -> Result<()> {
-    const PROBE: &[u8] = b"arke update key check";
-    let signature = minisign::sign(
-        None,
-        key,
-        std::io::Cursor::new(PROBE),
-        Some("arke key check"),
-        None,
-    )
-    .map_err(|e| anyhow!("signing: {e}"))?;
-    let checks = arke_keys()?.iter().any(|public| {
-        minisign::verify(
-            public,
-            &signature,
-            std::io::Cursor::new(PROBE),
-            true,
-            false,
-            false,
-        )
-        .is_ok()
-    });
-    ensure!(
-        checks,
-        "the signing key doesn't match the update keys in {UPDATE_KEYS_FILE}"
-    );
-    Ok(())
-}
-
-/// `cargo xtask sign-check`: the CI secret against the keys built into Arke.
-fn cmd_sign_check() -> Result<()> {
-    check_key(&signing_key()?)?;
-    println!("MINISIGN_SECRET_KEY matches the update key built into Arke");
-    Ok(())
-}
-
-/// Where Arke's update public keys are (`KEYS`).
-const UPDATE_KEYS_FILE: &str = "crates/app/src/update_sig.rs";
-
-/// The update public keys built into Arke, read from its source.
-fn arke_keys() -> Result<Vec<minisign::PublicKey>> {
-    let source = std::fs::read_to_string(root().join(UPDATE_KEYS_FILE))
-        .with_context(|| format!("reading {UPDATE_KEYS_FILE}"))?;
-    let keys: Vec<minisign::PublicKey> = source
-        .split('"')
-        .filter(|part| part.starts_with("RW"))
-        .filter_map(|part| minisign::PublicKey::from_base64(part).ok())
-        .collect();
-    ensure!(
-        !keys.is_empty(),
-        "no update keys found in {UPDATE_KEYS_FILE}"
-    );
-    Ok(keys)
-}
-
-/// Release asset name of the notes in `lang`: the English release notes, or the changelog in
-/// another language (Arke shows the new version's part of it before updating).
-fn notes_asset(version: &str, lang: &str) -> String {
-    if lang == "en" {
-        format!("arke-{version}-notes.md")
-    } else {
-        format!("arke-{version}-changelog.{lang}.md")
-    }
 }
 
 /// Builds the installer around `exe` with Inno Setup; returns its path.
@@ -1296,7 +1056,6 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     // Before compiling: the exe embeds this file.
     cmd_licenses()?;
     let commit = git(&["rev-parse", "--short=8", "HEAD"]).unwrap_or_default();
-    let repo = releases_repo();
     println!("building Arke {version} ({channel})...");
     let linux = cfg!(target_os = "linux");
     let arches = if linux {
@@ -1306,8 +1065,7 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
     };
     let target_dir = root().join("target").join("dist");
     // `--fast`: no LTO, incremental (`release-fast` in Cargo.toml), many minutes less
-    // than the fat-LTO release. Its exes go to dist-fast/, so `publish --prebuilt` never finds
-    // them; release builds, size budgets and performance numbers stay on `release`.
+    // than the fat-LTO release. Its exes go to dist-fast/.
     let fast = args.iter().any(|a| a == "--fast");
     let profile = if fast { "release-fast" } else { "release" };
     let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".into());
@@ -1334,7 +1092,6 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         .env("ARKE_VERSION", &version)
         .env("ARKE_CHANNEL", channel)
         .env("ARKE_COMMIT", &commit)
-        .env("ARKE_RELEASES_REPO", &repo)
         .current_dir(root())
         .status()
         .with_context(|| format!("running {cargo} build"))?;
@@ -1387,295 +1144,7 @@ fn cmd_build(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
         .with_context(|| format!("writing {}", notes_path.display()))?;
     std::fs::copy(root().join(LICENSES), dist.join(LICENSES))
         .with_context(|| format!("copying {LICENSES} to {}", dist.display()))?;
-    if repo.is_empty() {
-        println!("(release.toml has no repo set: this build won't check for updates)");
-    }
     Ok((version, packaged))
-}
-
-/// What `cargo xtask build` left in dist/ for this version: the exes `--arch` asks for, and the
-/// Linux files the Linux build jobs made (`ARKE_REQUIRE_LINUX` makes a missing architecture an
-/// error). Lets CI build and test without write access and publish in a separate job.
-fn prebuilt(args: &[String]) -> Result<(String, Vec<PathBuf>)> {
-    let channel = args.first().map_or_default(String::as_str);
-    let version = release_version(channel, args)?;
-    let dist = root().join("dist");
-    let mut packaged = Vec::new();
-    for arch in arches(args)? {
-        let exe = dist.join(exe_name(&version, arch));
-        ensure!(
-            exe.is_file(),
-            "{} not found: run cargo xtask build {channel} first",
-            exe.display()
-        );
-        packaged.push(exe);
-        let setup = dist.join(setup_name(&version, arch));
-        if setup.is_file() {
-            packaged.push(setup);
-        } else {
-            ensure!(
-                std::env::var_os("ARKE_REQUIRE_SETUP").is_none(),
-                "{} not found",
-                setup.display()
-            );
-        }
-    }
-    // After the exes: older x64 builds take the first `arke-*.exe` asset.
-    packaged.extend(prebuilt_linux(&dist, &version)?);
-    ensure!(
-        dist.join(LICENSES).is_file(),
-        "{LICENSES} not found in {}",
-        dist.display()
-    );
-    Ok((version, packaged))
-}
-
-/// The Linux files in `dist` for `version`, and install.sh (the repo's when there are none).
-fn prebuilt_linux(dist: &Path, version: &str) -> Result<Vec<PathBuf>> {
-    let required = std::env::var_os("ARKE_REQUIRE_LINUX").is_some();
-    let mut found = Vec::new();
-    for arch in LINUX_ARCHES {
-        let names = linux_names(version, arch);
-        let tarball = dist.join(&names[0]);
-        if !tarball.is_file() {
-            ensure!(!required, "{} not found", tarball.display());
-            continue;
-        }
-        for name in names {
-            let file = dist.join(name);
-            if file.is_file() {
-                found.push(file);
-            } else {
-                ensure!(!required, "{} not found", file.display());
-            }
-        }
-    }
-    // In every release, Linux files or not: `releases/latest/download/install.sh` must work while
-    // the stable releases are for Windows alone (it then installs the newest RC).
-    let script = dist.join(INSTALL_SCRIPT);
-    if found.is_empty() {
-        let own = root().join("packaging").join("linux").join(INSTALL_SCRIPT);
-        std::fs::copy(&own, &script)
-            .with_context(|| format!("copying {} to {}", own.display(), script.display()))?;
-        write_sha256(&script)?;
-    }
-    ensure!(script.is_file(), "{} not found", script.display());
-    found.push(script);
-    Ok(found)
-}
-
-/// The files of `uploads` a release doesn't have yet, given the assets it has (GitHub's JSON):
-/// what is left when an earlier try stopped halfway. One that is there with other bytes is an
-/// error, not replaced: someone may have it already. A signature may differ and still be good.
-fn missing_uploads(
-    uploads: Vec<(PathBuf, String)>,
-    assets: &serde_json::Value,
-) -> Result<Vec<(PathBuf, String)>> {
-    let there = |name: &str| {
-        assets
-            .as_array()
-            .into_iter()
-            .flatten()
-            .find(|a| a["name"] == name && a["state"] == "uploaded")
-    };
-    let mut missing = Vec::new();
-    for (file, name) in uploads {
-        let Some(asset) = there(&name) else {
-            missing.push((file, name));
-            continue;
-        };
-        if name.ends_with(".minisig") {
-            continue;
-        }
-        let bytes = std::fs::read(&file).with_context(|| format!("reading {}", file.display()))?;
-        let digest = Sha256::digest(&bytes)
-            .iter()
-            .fold("sha256:".to_owned(), |mut s, b| {
-                let _ = write!(s, "{b:02x}");
-                s
-            });
-        ensure!(
-            asset["digest"] == digest.as_str(),
-            "the release has another {name} already"
-        );
-    }
-    Ok(missing)
-}
-
-/// Publishes to GitHub Releases: creates the v<version> release (RC and nightly marked as
-/// pre-release) and uploads each exe with its .sha256 and .minisig, then the license texts. The
-/// page opens on the download table ([`download_table`]); a stable release also has the exes and
-/// installers under names without a version ([`make_latest_copies`]), each with its own .sha256
-/// and .minisig, for the README's links.
-///
-/// The release is a draft until every file is up, so a step that fails leaves nothing half
-/// published (0.13.0 was out without its fixed-name files, and the README's links were dead).
-/// Run again, it goes on with the files the release doesn't have.
-#[expect(clippy::too_many_lines, reason = "one release, step by step")]
-fn cmd_publish(args: &[String]) -> Result<()> {
-    let repo = releases_repo();
-    ensure!(
-        !repo.is_empty(),
-        "release.toml has no repo set (the GitHub repo for releases, owner/name)"
-    );
-    let token = std::env::var("GITHUB_TOKEN")
-        .ok()
-        .context("GITHUB_TOKEN must be set (with write access to that repo)")?;
-    let channel = args.first().cloned().unwrap_or_default();
-    ensure!(
-        !args.iter().any(|a| a == "--fast"),
-        "--fast builds are for trying on a device; publish builds the release profile"
-    );
-    // Before creating the release: nothing goes out unsigned.
-    let key = signing_key()?;
-    let (version, packaged) = if args.iter().any(|a| a == "--prebuilt") {
-        prebuilt(args)?
-    } else {
-        cmd_build(args)?
-    };
-    // The notes written with the build, so a prebuilt dist/ publishes what it was built with.
-    let notes_path = root().join("dist").join(format!("arke-{version}.md"));
-    let notes = std::fs::read_to_string(&notes_path).unwrap_or_else(|_| {
-        let notes = release_notes(&channel, &version);
-        let _ = std::fs::write(&notes_path, &notes);
-        notes
-    });
-    // The README's `latest/download` links: the same files under names without the version. Only
-    // a stable release is "latest". Arke itself takes the files with the version in their name;
-    // these get a checksum and a signature too, so a download through the links can be verified.
-    let fixed = if channel == "stable" {
-        make_latest_copies(&packaged, &version)?
-    } else {
-        Vec::new()
-    };
-    // Every file Arke downloads, with its name on the release and its signature.
-    let mut uploads: Vec<(PathBuf, String)> = Vec::new();
-    for file in packaged.iter().chain(&fixed) {
-        let name = file
-            .file_name()
-            .map_or_default(|n| n.to_string_lossy().into_owned());
-        let sha = file.with_file_name(format!("{name}.sha256"));
-        let sig = sign(file, &name, &version, &key)?;
-        uploads.push((file.clone(), name.clone()));
-        uploads.push((sha, format!("{name}.sha256")));
-        uploads.push((sig, format!("{name}.minisig")));
-    }
-    for lang in LANGS {
-        let text = if lang == "en" {
-            notes.clone()
-        } else {
-            let changelog = root().join(notes::changelog_file(lang));
-            std::fs::read_to_string(&changelog)
-                .with_context(|| format!("reading {}", changelog.display()))?
-        };
-        let name = notes_asset(&version, lang);
-        let file = root().join("dist").join(&name);
-        // Without the folds of the web page, which Arke up to 0.14 would show as text.
-        std::fs::write(&file, notes::unfolded(&text))
-            .with_context(|| format!("writing {}", file.display()))?;
-        let sig = sign(&file, &name, &version, &key)?;
-        uploads.push((file, name.clone()));
-        uploads.push((sig, format!("{name}.minisig")));
-    }
-    uploads.push((root().join("dist").join(LICENSES), LICENSES.to_owned()));
-    // Each Windows exe's symbols, for reading crash logs (#1356). Not signed: Arke never downloads
-    // them, and a PDB that doesn't belong to the exe simply matches nothing.
-    for arch in arches(args)? {
-        let exe = root().join("dist").join(exe_name(&version, arch));
-        if !packaged.contains(&exe) {
-            continue;
-        }
-        let name = pdb_name(&version, arch);
-        let pdb = root().join("dist").join(&name);
-        ensure!(pdb.is_file(), "{} not found", pdb.display());
-        uploads.push((pdb, name));
-    }
-    for (file, name) in &uploads {
-        ensure!(file.is_file(), "{} not found for {name}", file.display());
-    }
-    let api = |method: &str, path: &str, body: Option<&serde_json::Value>| {
-        let auth = format!("Authorization: Bearer {token}");
-        let url = format!("https://api.github.com/repos/{repo}/{path}");
-        let body = body.map(ToString::to_string);
-        let mut args = vec![
-            "-sS",
-            "-X",
-            method,
-            "-H",
-            &auth,
-            "-H",
-            "Accept: application/vnd.github+json",
-            &url,
-        ];
-        if let Some(body) = &body {
-            args.extend(["-d", body]);
-        }
-        let answer = curl(&args).with_context(|| format!("{method} {path} on {repo}"))?;
-        serde_json::from_str::<serde_json::Value>(&answer)
-            .with_context(|| format!("parsing the GitHub response: {answer}"))
-    };
-    let tag = format!("v{version}");
-    // A draft isn't found by its tag, only in the list.
-    let releases = api("GET", "releases?per_page=30", None)?;
-    let before = releases
-        .as_array()
-        .with_context(|| format!("listing the releases failed: {releases}"))?
-        .iter()
-        .find(|r| r["tag_name"] == tag.as_str());
-    let release = match before {
-        Some(release) => {
-            println!("{tag} is there already: uploading what it lacks");
-            release.clone()
-        }
-        None => api(
-            "POST",
-            "releases",
-            Some(&serde_json::json!({
-                "tag_name": tag,
-                "name": format!("Arke {version}"),
-                "body": release_page(&repo, &version, &packaged, &notes),
-                "prerelease": channel != "stable",
-                "draft": true,
-            })),
-        )?,
-    };
-    let id = release["id"]
-        .as_u64()
-        .with_context(|| format!("creating the release failed: {release}"))?;
-    for (file, name) in missing_uploads(uploads, &release["assets"])? {
-        let answer = curl(&[
-            "-sS",
-            "-X",
-            "POST",
-            "-H",
-            &format!("Authorization: Bearer {token}"),
-            "-H",
-            "Content-Type: application/octet-stream",
-            "--data-binary",
-            &format!("@{}", file.display()),
-            &format!("https://uploads.github.com/repos/{repo}/releases/{id}/assets?name={name}"),
-        ])
-        .with_context(|| format!("uploading {}", file.display()))?;
-        // GitHub's refusal is an answer too, not an error of curl's.
-        let uploaded = serde_json::from_str::<serde_json::Value>(&answer)
-            .is_ok_and(|asset| asset["state"] == "uploaded");
-        ensure!(uploaded, "uploading {name} failed: {answer}");
-        println!("uploaded {name}");
-    }
-    let published = api(
-        "PATCH",
-        &format!("releases/{id}"),
-        Some(&serde_json::json!({ "draft": false })),
-    )?;
-    ensure!(
-        published["draft"] == false,
-        "publishing the release failed: {published}"
-    );
-    println!(
-        "published: {}",
-        published["html_url"].as_str().unwrap_or_default()
-    );
-    Ok(())
 }
 
 fn curl(args: &[&str]) -> Result<String> {
@@ -1705,15 +1174,13 @@ fn main() -> ExitCode {
         Some("licenses") => cmd_licenses(),
         Some("headers") => headers::cmd_headers(),
         Some("build") => cmd_build(rest).map(|_| ()),
-        Some("publish") => cmd_publish(rest),
         Some("windows-version") => windows_feed::version(),
         Some("windows-publish") => {
             windows_feed::publish(rest.first().map_or_default(String::as_str))
         }
-        Some("sign-check") => cmd_sign_check(),
         Some("gpui-patches") => gpui_patches::run(&root(), rest),
         _ => Err(anyhow!(
-            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|headers|build|publish|windows-version|windows-publish|sign-check|gpui-patches> ..."
+            "usage: cargo xtask <change|status|version|release-version|i18n|licenses|headers|build|windows-version|windows-publish|gpui-patches> ..."
         )),
     };
     match result {
@@ -1758,38 +1225,6 @@ mod tests {
         assert!(arches(&args(&["stable", "--arch", "x86"])).is_err());
     }
 
-    /// The README's `latest/download` links name these files; each is the versioned file of
-    /// the release under a name that stays the same.
-    #[test]
-    fn the_latest_release_has_fixed_names_for_its_downloads() {
-        assert_eq!(
-            latest_names("0.12.0"),
-            [
-                (
-                    "arke-0.12.0-setup.exe".to_owned(),
-                    "arke-setup.exe".to_owned()
-                ),
-                ("arke-0.12.0.exe".to_owned(), "arke.exe".to_owned()),
-                (
-                    "arke-0.12.0-arm64-setup.exe".to_owned(),
-                    "arke-arm64-setup.exe".to_owned()
-                ),
-                (
-                    "arke-0.12.0-arm64.exe".to_owned(),
-                    "arke-arm64.exe".to_owned()
-                ),
-                (
-                    "arke-0.12.0-linux-x86_64.tar.gz".to_owned(),
-                    "arke-linux-x86_64.tar.gz".to_owned()
-                ),
-                (
-                    "arke-0.12.0-linux-aarch64.tar.gz".to_owned(),
-                    "arke-linux-aarch64.tar.gz".to_owned()
-                ),
-            ]
-        );
-    }
-
     /// A Linux build has a tarball and three packages per architecture, all named after it.
     #[test]
     fn names_the_linux_files_per_architecture() {
@@ -1806,145 +1241,6 @@ mod tests {
             ]
         );
         assert!(linux_arch(&args(&["stable", "--arch", "x64"])).is_err());
-    }
-
-    /// `publish --prebuilt` takes the Linux files the Linux jobs left in dist/, and install.sh.
-    #[test]
-    fn prebuilt_linux_files_are_published_with_install_sh() {
-        let dir = tempfile::tempdir().unwrap();
-        // A release for Windows alone still has install.sh, the repo's.
-        assert_eq!(
-            prebuilt_linux(dir.path(), "0.13.0").unwrap(),
-            [dir.path().join(INSTALL_SCRIPT)]
-        );
-        // With its checksum, which is uploaded beside it (0.13.0 stopped there).
-        assert!(dir.path().join("install.sh.sha256").is_file());
-        for name in linux_names("0.13.0", LINUX_ARCHES[0])
-            .into_iter()
-            .chain([INSTALL_SCRIPT.to_owned()])
-        {
-            std::fs::write(dir.path().join(name), b"x").unwrap();
-        }
-        let found = prebuilt_linux(dir.path(), "0.13.0").unwrap();
-        let names: Vec<String> = found
-            .iter()
-            .map(|f| f.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "arke-0.13.0-linux-x86_64.tar.gz",
-                "arke-0.13.0-linux-x86_64.deb",
-                "arke-0.13.0-linux-x86_64.rpm",
-                "arke-0.13.0-linux-x86_64.pkg.tar.zst",
-                "install.sh",
-            ]
-        );
-    }
-
-    /// A release that stopped halfway gets only the files it lacks, and never other bytes under a
-    /// name it has.
-    #[test]
-    fn publishing_again_uploads_what_is_missing() {
-        let dir = tempfile::tempdir().unwrap();
-        let uploads: Vec<(PathBuf, String)> = ["a.exe", "a.exe.minisig", "b.exe", "c.exe"]
-            .into_iter()
-            .map(|name| {
-                let file = dir.path().join(name);
-                std::fs::write(&file, name).unwrap();
-                (file, name.to_owned())
-            })
-            .collect();
-        let (hash, _) = write_sha256(&dir.path().join("a.exe")).unwrap();
-        let mut assets = serde_json::json!([
-            { "name": "a.exe", "state": "uploaded", "digest": format!("sha256:{hash}") },
-            { "name": "a.exe.minisig", "state": "uploaded", "digest": "sha256:other" },
-            // An upload that was cut off.
-            { "name": "b.exe", "state": "starter", "digest": null },
-        ]);
-        let names = |assets: &serde_json::Value| -> Result<Vec<String>> {
-            Ok(missing_uploads(uploads.clone(), assets)?
-                .into_iter()
-                .map(|(_, name)| name)
-                .collect())
-        };
-        assert_eq!(names(&assets).unwrap(), ["b.exe", "c.exe"]);
-        assert_eq!(names(&serde_json::json!([])).unwrap().len(), 4);
-        assets[0]["digest"] = "sha256:other".into();
-        assert!(names(&assets).unwrap_err().to_string().contains("a.exe"));
-    }
-
-    /// The fixed-name copies are the same bytes as the versioned files, and each has a checksum
-    /// file that names the fixed file, in the format of the versioned ones.
-    #[test]
-    fn fixed_name_copies_get_their_own_checksums() {
-        let dir = std::env::temp_dir().join(format!("xtask-latest-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let packaged: Vec<PathBuf> = latest_names("0.12.0")
-            .into_iter()
-            .map(|(versioned, _)| {
-                let file = dir.join(&versioned);
-                std::fs::write(&file, format!("bytes of {versioned}")).unwrap();
-                file
-            })
-            .collect();
-        let copies = make_latest_copies(&packaged, "0.12.0");
-        let copies = copies.unwrap();
-        assert_eq!(copies.len(), 6);
-        for ((versioned, fixed), copy) in latest_names("0.12.0").iter().zip(&copies) {
-            assert_eq!(copy, &dir.join(fixed));
-            assert_eq!(
-                std::fs::read(copy).unwrap(),
-                std::fs::read(dir.join(versioned)).unwrap()
-            );
-            let (hash, _) = write_sha256(&dir.join(versioned)).unwrap();
-            let sha = std::fs::read_to_string(dir.join(format!("{fixed}.sha256"))).unwrap();
-            assert_eq!(sha, format!("{hash}  {fixed}\n"));
-        }
-        // An installer that wasn't built (no Inno Setup) has no fixed copy either, nor does a
-        // Linux tarball a release doesn't have.
-        let exes: Vec<PathBuf> = packaged
-            .iter()
-            .filter(|f| !f.to_string_lossy().contains("setup"))
-            .filter(|f| !f.to_string_lossy().contains("linux"))
-            .cloned()
-            .collect();
-        assert_eq!(make_latest_copies(&exes, "0.12.0").unwrap().len(), 2);
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn the_release_page_opens_on_a_download_table() {
-        let table = download_table("Koimsurai/Arke", "0.12.0", false);
-        let lines: Vec<&str> = table.lines().collect();
-        assert_eq!(lines.len(), 4);
-        assert_eq!(lines[0], "| | x64 | ARM64 |");
-        let base = "https://github.com/Koimsurai/Arke/releases/download/v0.12.0";
-        assert_eq!(
-            lines[2],
-            format!(
-                "| **Installer** | [arke-0.12.0-setup.exe]({base}/arke-0.12.0-setup.exe) | \
-                 [arke-0.12.0-arm64-setup.exe]({base}/arke-0.12.0-arm64-setup.exe) |"
-            )
-        );
-        assert!(lines[3].starts_with("| **Portable** | [arke-0.12.0.exe]("));
-        assert!(lines[3].contains("[arke-0.12.0-arm64.exe]("));
-        // A release with Linux files has a row for them.
-        let table = download_table("Koimsurai/Arke", "0.12.0", true);
-        let linux = table.lines().nth(4).unwrap();
-        assert_eq!(
-            linux,
-            format!(
-                "| **Linux** | [tar.gz]({base}/arke-0.12.0-linux-x86_64.tar.gz) · \
-                 [.deb]({base}/arke-0.12.0-linux-x86_64.deb) · \
-                 [.rpm]({base}/arke-0.12.0-linux-x86_64.rpm) · \
-                 [Arch]({base}/arke-0.12.0-linux-x86_64.pkg.tar.zst) | \
-                 [tar.gz]({base}/arke-0.12.0-linux-aarch64.tar.gz) · \
-                 [.deb]({base}/arke-0.12.0-linux-aarch64.deb) · \
-                 [.rpm]({base}/arke-0.12.0-linux-aarch64.rpm) · \
-                 [Arch]({base}/arke-0.12.0-linux-aarch64.pkg.tar.zst) |"
-            )
-        );
     }
 
     #[test]
@@ -2291,68 +1587,5 @@ mod tests {
     fn dates_are_civil() {
         assert_eq!(civil(0), (1970, 1, 1));
         assert_eq!(civil(20_402), (2025, 11, 10));
-    }
-
-    #[test]
-    fn finds_the_update_key_built_into_arke() {
-        assert_eq!(arke_keys().unwrap().len(), 1);
-    }
-
-    /// A key Arke doesn't know stops the release before anything is uploaded.
-    #[test]
-    fn signing_with_another_key_stops_the_release() {
-        let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
-        let file = std::env::temp_dir().join(format!("xtask-sign-{}.txt", std::process::id()));
-        std::fs::write(&file, "notes").unwrap();
-        let signed = sign(&file, "arke-0.0.1-notes.md", "0.0.1", &pair.sk);
-        let _ = std::fs::remove_file(&file);
-        let err = signed.unwrap_err().to_string();
-        assert!(err.contains("doesn't match"), "{err}");
-        assert!(!root().join("dist/arke-0.0.1-notes.md.minisig").exists());
-    }
-
-    /// An unencrypted key saved as text and read back (the repository secret) signs what its
-    /// public key accepts, whole file or key line alone. Through `into_secret_key` it was
-    /// refused as "Wrong password for that key".
-    #[test]
-    fn an_unencrypted_key_reads_back_from_its_text() {
-        let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
-        let text = pair.sk.to_box(None).unwrap().to_string();
-        let line = text.lines().nth(1).unwrap().to_owned();
-        for text in [text, line] {
-            let key = secret_key_from(&text).unwrap();
-            let signature =
-                minisign::sign(None, &key, std::io::Cursor::new(b"x"), None, None).unwrap();
-            minisign::verify(
-                &pair.pk,
-                &signature,
-                std::io::Cursor::new(b"x"),
-                true,
-                false,
-                false,
-            )
-            .unwrap();
-        }
-    }
-
-    /// The check before a release tells a key Arke doesn't know from one it does.
-    #[test]
-    fn key_check_needs_the_key_arke_has() {
-        let pair = minisign::KeyPair::generate_unencrypted_keypair().unwrap();
-        let err = check_key(&pair.sk).unwrap_err().to_string();
-        assert!(err.contains("doesn't match"), "{err}");
-    }
-
-    #[test]
-    fn notes_have_an_asset_per_language() {
-        assert_eq!(notes_asset("0.9.0", "en"), "arke-0.9.0-notes.md");
-        assert_eq!(
-            notes_asset("0.9.0", "zh-TW"),
-            "arke-0.9.0-changelog.zh-TW.md"
-        );
-        assert_eq!(
-            trusted_comment("arke-0.9.0.exe", "0.9.0"),
-            "file:arke-0.9.0.exe version:0.9.0"
-        );
     }
 }

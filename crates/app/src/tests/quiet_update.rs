@@ -133,7 +133,6 @@ fn release(version: &str) -> Release {
         exe_url: format!("https://example.test/arke-{version}.exe"),
         exe_name: format!("arke-{version}.exe"),
         size: 100,
-        sha_url: None,
         sig_url: String::new(),
         notes: "### Features\n\n- Something new\n".into(),
         page: String::new(),
@@ -391,7 +390,7 @@ fn failed_downloads_try_again_then_fall_back(cx: &mut TestAppContext) {
             "tried again after try {try_number}"
         );
     }
-    host.report(Report::Done(Err(UpdateError::BadHash)));
+    host.report(Report::Done(Err(UpdateError::BadSize)));
     cx.run_until_parked();
     assert!(matches!(state(cx), UpdateState::Available(_)));
     assert!(drawn(cx, "update-notice-install"), "the manual flow");

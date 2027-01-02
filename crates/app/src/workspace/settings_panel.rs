@@ -217,8 +217,6 @@ pub(crate) struct SettingsPanel {
     /// Context menu › Customize menu order, while it is open: a page of its own over the Context
     /// menu page (#1431).
     pub(super) menu_editor: Option<super::menu_editor::Editor>,
-    /// About › Updates: the download route (`update_route.rs`).
-    route_input: Entity<TextInput>,
     /// The external copy and preview programs' command lines (`external.rs`).
     copy_input: Entity<TextInput>,
     preview_input: Entity<TextInput>,
@@ -811,13 +809,6 @@ impl SettingsPanel {
         let app_input =
             cx.new(|cx| TextInput::new(t!("openwith.placeholder").to_string(), cx).key_stop());
         subscriptions.push(cx.subscribe_in(&app_input, window, Self::on_app_input));
-        let route_input = cx.new(|cx| {
-            let mut input =
-                TextInput::new(t!("update.route_placeholder").to_string(), cx).key_stop();
-            input.set_text(settings.update_route.clone(), cx);
-            input
-        });
-        subscriptions.push(cx.subscribe_in(&route_input, window, Self::on_route_input));
         let copy_input = cx.new(|cx| {
             let mut input = TextInput::new(files::COPY_PLACEHOLDER.to_owned(), cx).key_stop();
             input.set_text(settings.external_copy.clone(), cx);
@@ -938,7 +929,6 @@ impl SettingsPanel {
             menu_rows: super::menuprefs::RowKeys::default(),
             own_commands: own_commands::OwnCommands::new(cx),
             menu_editor: None,
-            route_input,
             copy_input,
             preview_input,
             switch_input,

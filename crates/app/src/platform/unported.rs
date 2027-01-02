@@ -311,15 +311,6 @@ pub(crate) mod http {
         Err(unsupported())
     }
 
-    /// GETs `url` as text through `proxy`: fails, see the module.
-    pub(crate) fn get_text_via(
-        _url: &str,
-        _headers: &[&str],
-        _proxy: Option<&str>,
-    ) -> Result<String, HttpError> {
-        Err(unsupported())
-    }
-
     /// GETs `url` into `file` through `proxy`: fails, see the module.
     pub(crate) fn get_resumed_via(
         _url: &str,

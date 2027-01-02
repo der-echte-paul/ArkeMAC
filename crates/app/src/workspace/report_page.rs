@@ -755,7 +755,7 @@ pub(super) fn report_card(
     scrollbar: &crate::scrollbar::ScrollbarDrag,
     cx: &mut Context<SettingsPanel>,
 ) -> gpui::AnyElement {
-    let repo = build_info::RELEASES_REPO;
+    let repo = option_env!("ARKE_REPORT_REPO").unwrap_or_default();
     let note = cx.try_global::<ReportNote>().cloned().unwrap_or_default().0;
     let mut actions = div().flex().flex_wrap().gap(theme::s_8());
     if !repo.is_empty() {

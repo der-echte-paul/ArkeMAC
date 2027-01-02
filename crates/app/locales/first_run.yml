@@ -743,42 +743,6 @@ update.managed:
   uk: Оновлення надходять через %{manager}. Щоб оновити, виконайте `%{command}`.
   sk: Aktualizácie prichádzajú cez %{manager}. Aktualizujte príkazom `%{command}`.
   cs: Aktualizace zajišťuje %{manager}. Aktualizujte příkazem `%{command}`.
-update.repository:
-  en: "%{manager} sees new versions of Arke once Arke's package repository is added."
-  zh-TW: "加入 Arke 的套件庫後，%{manager} 才會收到 Arke 的新版本。"
-  zh-CN: "添加 Arke 的软件源后，%{manager} 才会收到 Arke 的新版本。"
-  de: "%{manager} sieht neue Versionen von Arke erst, wenn die Paketquelle von Arke hinzugefügt ist."
-  es: "%{manager} verá las nuevas versiones de Arke cuando se agregue el repositorio de paquetes de Arke."
-  pt-BR: "O %{manager} só vê novas versões do Arke depois que o repositório de pacotes do Arke for adicionado."
-  ja: "Arke のパッケージリポジトリを追加すると、%{manager} で Arke の新しいバージョンを受け取れます。"
-  ru: "%{manager} увидит новые версии Arke, когда будет добавлен репозиторий пакетов Arke."
-  fr: "%{manager} voit les nouvelles versions d'Arke une fois le dépôt de paquets d'Arke ajouté."
-  ko: "Arke 패키지 저장소를 추가해야 %{manager}에서 Arke의 새 버전을 받을 수 있습니다."
-  th: "%{manager} จะเห็น Arke เวอร์ชันใหม่เมื่อเพิ่มที่เก็บแพ็กเกจของ Arke แล้ว"
-  vi: "%{manager} chỉ thấy các phiên bản mới của Arke sau khi kho gói của Arke được thêm vào."
-  it: "%{manager} vede le nuove versioni di Arke solo dopo aver aggiunto il repository dei pacchetti di Arke."
-  pl: "%{manager} zobaczy nowe wersje Arke po dodaniu repozytorium pakietów Arke."
-  uk: "%{manager} побачить нові версії Arke, щойно буде додано репозиторій пакетів Arke."
-  sk: "%{manager} uvidí nové verzie Arke po pridaní balíčkového repozitára Arke."
-  cs: "%{manager} uvidí nové verze Arke, až bude přidáno úložiště balíčků Arke."
-update.repository_how:
-  en: "How to add it"
-  zh-TW: "如何加入"
-  zh-CN: "如何添加"
-  de: "So fügen Sie sie hinzu"
-  es: "Cómo agregarlo"
-  pt-BR: "Como adicionar"
-  ja: "追加方法"
-  ru: "Как добавить"
-  fr: "Comment l'ajouter"
-  ko: "추가 방법"
-  th: "วิธีเพิ่ม"
-  vi: Cách thêm
-  it: Come aggiungerlo
-  pl: Jak je dodać
-  uk: Як додати
-  sk: Ako ho pridať
-  cs: Jak ho přidat
 update.no_source:
   en: "This build has no update source"
   zh-TW: "這個版本沒有設定更新來源"
@@ -797,24 +761,24 @@ update.no_source:
   uk: Для цієї збірки не вказано джерело оновлень
   sk: Táto zostava nemá zdroj aktualizácií
   cs: Toto sestavení nemá zdroj aktualizací
-update.bad_hash:
-  en: the download doesn't match its checksum
-  zh-TW: "下載的檔案與檢查碼不符"
-  zh-CN: 下载的文件与校验和不符
-  de: Der Download stimmt nicht mit seiner Prüfsumme überein
-  es: la descarga no coincide con su suma de comprobación
-  pt-BR: o download não corresponde à soma de verificação
-  ja: ダウンロードしたファイルがチェックサムと一致しません
-  ru: "скачанный файл не совпадает с контрольной суммой"
-  fr: "le téléchargement ne correspond pas à sa somme de contrôle"
-  ko: "다운로드한 파일이 체크섬과 일치하지 않습니다"
-  th: "ไฟล์ที่ดาวน์โหลดไม่ตรงกับค่าตรวจสอบ"
-  vi: tệp tải xuống không khớp với mã kiểm tra của nó
-  it: il file scaricato non corrisponde al suo checksum
-  pl: pobrany plik nie zgadza się z sumą kontrolną
-  uk: завантажений файл не збігається з контрольною сумою
-  sk: stiahnutý súbor nezodpovedá kontrolnému súčtu
-  cs: stažený soubor neodpovídá kontrolnímu součtu
+update.bad_size:
+  en: the downloaded file has the wrong size
+  zh-TW: 下載的檔案大小不符
+  zh-CN: 下载的文件大小不符
+  de: Die heruntergeladene Datei hat die falsche Größe
+  es: el tamaño del archivo descargado es incorrecto
+  pt-BR: o tamanho do arquivo baixado está incorreto
+  ja: ダウンロードしたファイルのサイズが正しくありません
+  ru: размер загруженного файла неверен
+  fr: la taille du fichier téléchargé est incorrecte
+  ko: 다운로드한 파일의 크기가 올바르지 않습니다
+  th: ขนาดไฟล์ที่ดาวน์โหลดไม่ถูกต้อง
+  vi: kích thước tệp đã tải xuống không đúng
+  it: la dimensione del file scaricato è errata
+  pl: rozmiar pobranego pliku jest nieprawidłowy
+  uk: розмір завантаженого файлу неправильний
+  sk: veľkosť stiahnutého súboru je nesprávna
+  cs: stažený soubor má nesprávnou velikost
 update.bad_signature:
   en: the download isn't signed by Arke, so it wasn't installed
   zh-TW: "下載的檔案沒有 Arke 的簽章，所以沒有安裝"
@@ -833,150 +797,6 @@ update.bad_signature:
   uk: завантажений файл не підписано Arke, тому його не встановлено
   sk: stiahnutý súbor nie je podpísaný Arke, preto sa nenainštaloval
   cs: stažený soubor není podepsán Arke, proto nebyl nainstalován
-update.route:
-  en: Download route
-  zh-TW: "下載線路"
-  zh-CN: 下载线路
-  de: Download-Weg
-  es: Ruta de descarga
-  pt-BR: Rota de download
-  ja: ダウンロード経路
-  ru: "Маршрут скачивания"
-  fr: "Route de téléchargement"
-  ko: "다운로드 경로"
-  th: "เส้นทางดาวน์โหลด"
-  vi: Tuyến tải xuống
-  it: Percorso di download
-  pl: Trasa pobierania
-  uk: Маршрут завантаження
-  sk: Trasa sťahovania
-  cs: Trasa stahování
-update.route_desc:
-  en: Only for updates. Empty uses GitHub directly
-  zh-TW: "只用在更新。留空就直接連 GitHub"
-  zh-CN: 只用于更新。留空就直接连接 GitHub
-  de: Nur für Updates. Leer verbindet direkt mit GitHub
-  es: Solo para actualizaciones. Si se deja vacío, se usa GitHub directamente
-  pt-BR: Só para atualizações. Vazio usa o GitHub diretamente
-  ja: 更新にだけ使います。空欄なら GitHub に直接接続します
-  ru: "Только для обновлений. Если пусто, используется GitHub напрямую"
-  fr: "Uniquement pour les mises à jour. Vide : GitHub est utilisé directement"
-  ko: "업데이트에만 사용됩니다. 비워 두면 GitHub에 직접 연결합니다"
-  th: "ใช้กับการอัปเดตเท่านั้น หากเว้นว่างจะใช้ GitHub โดยตรง"
-  vi: Chỉ dùng cho cập nhật. Để trống sẽ kết nối thẳng đến GitHub
-  it: Solo per gli aggiornamenti. Se vuoto, usa direttamente GitHub
-  pl: Tylko dla aktualizacji. Puste pole oznacza bezpośrednie połączenie z GitHubem
-  uk: Лише для оновлень. Якщо порожньо, використовується прямий доступ до GitHub
-  sk: Iba pre aktualizácie. Prázdne pole znamená priame pripojenie ku GitHubu
-  cs: Pouze pro aktualizace. Prázdné pole znamená přímé připojení ke GitHubu
-update.route_placeholder:
-  en: "https://mirror/ or host:port"
-  zh-TW: "https://鏡像/ 或 主機:埠"
-  zh-CN: "https://镜像/ 或 主机:端口"
-  de: "https://mirror/ oder Host:Port"
-  es: "https://espejo/ o host:puerto"
-  pt-BR: "https://espelho/ ou host:porta"
-  ja: "https://ミラー/ または ホスト:ポート"
-  ru: "https://mirror/ или host:port"
-  fr: "https://miroir/ ou hôte:port"
-  ko: "https://mirror/ 또는 host:port"
-  th: "https://mirror/ หรือ host:port"
-  vi: https://mirror/ hoặc host:port
-  it: https://mirror/ oppure host:porta
-  pl: https://mirror/ lub host:port
-  uk: https://дзеркало/ або хост:порт
-  sk: https://mirror/ alebo host:port
-  cs: https://mirror/ nebo host:port
-update.route_not_https:
-  en: "Use an https:// address, or a proxy as host:port"
-  zh-TW: "請用 https:// 開頭的網址，或「主機:埠」格式的代理"
-  zh-CN: "请使用 https:// 开头的网址，或“主机:端口”格式的代理"
-  de: "Eine https://-Adresse oder einen Proxy als Host:Port angeben"
-  es: "Use una dirección https:// o un proxy con el formato host:puerto"
-  pt-BR: "Use um endereço https:// ou um proxy como host:porta"
-  ja: "https:// で始まるアドレスか、「ホスト:ポート」形式のプロキシを入力してください"
-  ru: "Используйте адрес https:// или прокси в виде host:port"
-  fr: "Utilisez une adresse https:// ou un proxy sous la forme hôte:port"
-  ko: "https:// 주소 또는 host:port 형식의 프록시를 사용하세요"
-  th: "ใช้ที่อยู่ https:// หรือพร็อกซีในรูปแบบ host:port"
-  vi: Hãy dùng địa chỉ https:// hoặc proxy dạng host:port
-  it: Usa un indirizzo https:// oppure un proxy come host:porta
-  pl: Użyj adresu https:// lub serwera proxy w formie host:port
-  uk: Використайте адресу https:// або проксі у форматі хост:порт
-  sk: Použite adresu https:// alebo proxy vo formáte host:port
-  cs: Použijte adresu https:// nebo proxy ve tvaru host:port
-update.route_socks:
-  en: SOCKS isn't supported. Use the proxy's HTTP or mixed port
-  zh-TW: "不支援 SOCKS，請改用代理程式的 HTTP 或混合埠"
-  zh-CN: 不支持 SOCKS，请改用代理程序的 HTTP 或混合端口
-  de: SOCKS wird nicht unterstützt. Den HTTP- oder Mixed-Port des Proxys verwenden
-  es: SOCKS no es compatible. Use el puerto HTTP o mixto del proxy
-  pt-BR: SOCKS não é compatível. Use a porta HTTP ou mista do proxy
-  ja: SOCKS には対応していません。プロキシの HTTP ポートまたは混合ポートを使ってください
-  ru: "SOCKS не поддерживается. Используйте HTTP- или смешанный порт прокси"
-  fr: "SOCKS n'est pas pris en charge. Utilisez le port HTTP ou mixte du proxy"
-  ko: "SOCKS는 지원되지 않습니다. 프록시의 HTTP 포트 또는 혼합 포트를 사용하세요"
-  th: "ไม่รองรับ SOCKS ให้ใช้พอร์ต HTTP หรือพอร์ตแบบผสมของพร็อกซี"
-  vi: Không hỗ trợ SOCKS. Hãy dùng cổng HTTP hoặc cổng hỗn hợp của proxy
-  it: SOCKS non è supportato. Usa la porta HTTP o mista del proxy
-  pl: SOCKS nie jest obsługiwany. Użyj portu HTTP lub mieszanego serwera proxy
-  uk: SOCKS не підтримується. Використайте HTTP- або змішаний порт проксі
-  sk: SOCKS nie je podporovaný. Použite port HTTP alebo zmiešaný port proxy
-  cs: SOCKS není podporován. Použijte port HTTP nebo smíšený port proxy
-update.route_bad:
-  en: "Not an https:// address or a host:port"
-  zh-TW: "不是 https:// 網址，也不是「主機:埠」"
-  zh-CN: "不是 https:// 网址，也不是“主机:端口”"
-  de: "Weder eine https://-Adresse noch Host:Port"
-  es: "No es una dirección https:// ni un host:puerto"
-  pt-BR: "Não é um endereço https:// nem host:porta"
-  ja: "https:// のアドレスでも「ホスト:ポート」でもありません"
-  ru: "Это не адрес https:// и не host:port"
-  fr: "Ni une adresse https:// ni un hôte:port"
-  ko: "https:// 주소도 host:port도 아닙니다"
-  th: "ไม่ใช่ที่อยู่ https:// หรือ host:port"
-  vi: Không phải địa chỉ https:// hoặc host:port
-  it: Non è un indirizzo https:// né un host:porta
-  pl: To nie jest adres https:// ani host:port
-  uk: Це не адреса https:// і не хост:порт
-  sk: Nie je to adresa https:// ani host:port
-  cs: Není to adresa https:// ani host:port
-update.route_used:
-  en: "Last update request went through %{host}"
-  zh-TW: "上次更新連線經由 %{host}"
-  zh-CN: "上次更新连接经由 %{host}"
-  de: "Die letzte Update-Anfrage lief über %{host}"
-  es: "La última solicitud de actualización pasó por %{host}"
-  pt-BR: "A última solicitação de atualização passou por %{host}"
-  ja: "前回の更新の接続は %{host} を経由しました"
-  ru: "Последний запрос обновления шел через %{host}"
-  fr: "La dernière requête de mise à jour est passée par %{host}"
-  ko: "마지막 업데이트 요청은 %{host}을(를) 거쳤습니다"
-  th: "คำขออัปเดตครั้งล่าสุดผ่าน %{host}"
-  vi: Yêu cầu cập nhật lần trước đã đi qua %{host}
-  it: L’ultima richiesta di aggiornamento è passata da %{host}
-  pl: Ostatnie żądanie aktualizacji przeszło przez %{host}
-  uk: Останній запит оновлення пройшов через %{host}
-  sk: Posledná žiadosť o aktualizáciu prešla cez %{host}
-  cs: Poslední požadavek na aktualizaci prošel přes %{host}
-update.route_fell_back:
-  en: "%{host} didn't work (%{error}), so GitHub was used directly"
-  zh-TW: "%{host} 連不上（%{error}），已改直接連 GitHub"
-  zh-CN: "%{host} 连不上（%{error}），已改为直接连接 GitHub"
-  de: "%{host} hat nicht funktioniert (%{error}), daher wurde GitHub direkt verwendet"
-  es: "%{host} no funcionó (%{error}), así que se usó GitHub directamente"
-  pt-BR: "%{host} não funcionou (%{error}), então o GitHub foi usado diretamente"
-  ja: "%{host} に接続できなかったため（%{error}）、GitHub に直接接続しました"
-  ru: "%{host} не сработал (%{error}), поэтому использован GitHub напрямую"
-  fr: "%{host} n'a pas fonctionné (%{error}), GitHub a donc été utilisé directement"
-  ko: "%{host}이(가) 작동하지 않아(%{error}) GitHub에 직접 연결했습니다"
-  th: "%{host} ใช้งานไม่ได้ (%{error}) จึงใช้ GitHub โดยตรง"
-  vi: "%{host} không hoạt động (%{error}), nên đã kết nối thẳng đến GitHub"
-  it: "%{host} non ha funzionato (%{error}), quindi è stato usato direttamente GitHub"
-  pl: "%{host} nie zadziałał (%{error}), więc połączono się bezpośrednio z GitHubem"
-  uk: "%{host} не спрацював (%{error}), тож використано прямий доступ до GitHub"
-  sk: "%{host} nefungoval (%{error}), preto sa použilo priame pripojenie ku GitHubu"
-  cs: "%{host} nefungoval (%{error}), proto bylo použito přímé připojení ke GitHubu"
 update.cannot_replace:
   en: "couldn't replace arke.exe (%{error}); download it from the release page instead"
   zh-TW: "無法取代 arke.exe（%{error}）；請從發行頁面手動下載"

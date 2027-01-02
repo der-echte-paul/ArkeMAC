@@ -15,8 +15,8 @@ use gpui::{
 
 use super::Workspace;
 use super::settings_panel::{
-    SettingsEvent, SettingsPanel, Ui, card_min_h, choice_with, expander_spoken, read_row, readable,
-    row_control, row_icon, set, text_column,
+    SettingsEvent, SettingsPanel, Ui, choice_with, expander_spoken, read_row, row_control, set,
+    text_column,
 };
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -287,29 +287,6 @@ fn body(
     } = facts;
     // Scoop or winget owns the exe: channels and checks don't apply, point at its command instead.
     if let Some(manager) = update::package_manager() {
-        // Installed from a release's package with no repository to update it from: say how to
-        // add one, or the command above finds nothing new.
-        let repository = update::repository_missing().then(|| {
-            div()
-                .flex()
-                .flex_col()
-                .items_start()
-                .gap(theme::s_8())
-                .child(
-                    div()
-                        .text_size(theme::fs_12())
-                        .text_color(theme::text_muted())
-                        .child(readable(
-                            t!("update.repository", manager = manager.name()).into_owned(),
-                        )),
-                )
-                .child(button(
-                    "update-repository",
-                    t!("update.repository_how"),
-                    false,
-                    |_, _, cx| open_url(update::REPOSITORY_URL, cx),
-                ))
-        });
         // The package manager upgraded Arke while this one kept running: restart into it, as for
         // an update downloaded in the background (`update::landed_while_resident`, #1920).
         let landed = match state {
@@ -344,7 +321,6 @@ fn body(
                     command = manager.update_command()
                 ),
             )))
-            .children(repository)
             .into_any_element();
     }
     let current = s.update_channel();
@@ -506,65 +482,7 @@ fn body(
         ))
         .action(put_in(t!("update.retry"), exe)),
     };
-    out(status).children(route_used()).into_any_element()
-}
-
-/// The download route field (`update_route.rs`), with why it can't be used when it can't.
-pub(super) fn route_row(
-    text: &str,
-    (input, focused): (&gpui::Entity<crate::text_input::TextInput>, bool),
-) -> AnyElement {
-    // Grows with the row, so the placeholder shows whole; half of a narrow one.
-    let field = crate::components::field_frame(focused)
-        .w_full()
-        .child(input.clone());
-    let (desc, color) = match crate::update_route::Route::parse(text) {
-        Ok(_) => (t!("update.route_desc").into_owned(), theme::text_subtle()),
-        Err(err) => (err.to_string(), theme::danger()),
-    };
-    let title = SharedString::from(t!("update.route").into_owned());
-    let desc = SharedString::from(desc);
-    let row = div()
-        .min_h(card_min_h())
-        .px(theme::s_16())
-        .py(theme::s_12())
-        .flex()
-        .items_center()
-        .gap(theme::s_16());
-    read_row(row, &title, Some(desc.clone()), |row| {
-        let desc = div()
-            .text_size(theme::fs_12())
-            .text_color(color)
-            .child(desc)
-            .into_any_element();
-        row.child(row_icon(Icon::Globe, theme::text_muted()))
-            .child(text_column(title.clone(), Some(desc)).text_size(theme::fs_14()))
-            .child(row_control(field).flex_1().max_w(theme::scaled_px(420.)))
-    })
-    .into_any_element()
-}
-
-/// Which way the last update request went, while a route is set: through it, or to GitHub
-/// directly because it failed. Never a silent switch.
-fn route_used() -> Option<AnyElement> {
-    let (text, color) = match crate::update_route::last()? {
-        crate::update_route::Used::Route(host) => (
-            t!("update.route_used", host = host).into_owned(),
-            theme::text_subtle(),
-        ),
-        // The update itself went fine: a note to look at the route, not an error.
-        crate::update_route::Used::FellBack(host, error) => (
-            t!("update.route_fell_back", host = host, error = error).into_owned(),
-            theme::text_muted(),
-        ),
-    };
-    Some(
-        div()
-            .text_size(theme::fs_12())
-            .text_color(color)
-            .child(readable(text))
-            .into_any_element(),
-    )
+    out(status).into_any_element()
 }
 
 /// "Downloading 0.4.0: 12.3 / 35.2 MB".

@@ -6,7 +6,7 @@
 //! the background and goes in at the next natural restart, the way browsers do it.
 //!
 //! - The download runs at background priority and continues where a failed try stopped (`.part`
-//!   and an HTTP range request); it is verified against `.sha256` like a manual one. A failed try
+//!   and an HTTP range request); it is verified with the channel signature like a manual one. A failed try
 //!   waits and tries again; after [`TRIES`] it falls back to the manual flow ("Download and
 //!   update"). On a metered connection (Windows' connection cost) nothing downloads: the update
 //!   is offered by hand as before, and downloads by itself once the connection isn't metered.
@@ -108,7 +108,7 @@ pub(crate) enum AsAdmin {
 
 /// Network, files and processes. [`RealHost`] in the app, a fake in tests.
 pub(crate) trait Host: Send + Sync {
-    /// Asks GitHub for a release newer than this one on `channel`. Blocks on the network: only
+    /// Asks GitLab for a release newer than this one on `channel`. Blocks on the network: only
     /// called from a background thread.
     fn check(&self, channel: Channel) -> Result<Option<Release>, UpdateError>;
     /// Whether this copy updates itself (it has a releases repo and no package manager owns it).
@@ -543,7 +543,6 @@ pub(crate) fn restore(file: PathBuf, cx: &mut App) {
         exe_url: String::new(),
         exe_name: name,
         size: 0,
-        sha_url: None,
         sig_url: String::new(),
         notes: String::new(),
         page: String::new(),

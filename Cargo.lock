@@ -9741,7 +9741,6 @@ dependencies = [
  "anyhow",
  "arke-lang",
  "arke-notes",
- "base64 0.22.1",
  "minisign",
  "serde_json",
  "sha2 0.11.1",

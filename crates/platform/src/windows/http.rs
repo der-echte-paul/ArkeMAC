@@ -5,8 +5,7 @@
 //! Minimal HTTPS GET over WinHTTP, used for update checks and downloads.
 //!
 //! WinHTTP instead of a bundled TLS stack: it follows Windows' certificate store and proxy
-//! settings (including auto-proxy) and keeps the binary small. WinHTTP follows redirects
-//! itself (GitHub downloads redirect to another domain). Call from a background thread.
+//! settings (including auto-proxy) and keeps the binary small. Update requests reject redirects. Call from a background thread.
 
 use std::io::Write;
 
@@ -180,6 +179,7 @@ fn fetch(
     // Resolve 10 s, connect 15 s, send and receive 30 s each.
     let session = Session::open(agent, proxy, 15_000)?;
     let exchange = session.exchange(&parts, "GET")?;
+    exchange.no_redirects()?;
     for header in headers {
         exchange.add_header(header)?;
     }

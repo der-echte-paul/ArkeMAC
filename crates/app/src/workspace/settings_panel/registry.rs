@@ -1720,14 +1720,6 @@ pub(super) static ROWS: &[Row] = &[
         about::report,
     ),
     Row::new(
-        (P::About, G::AboutAdvanced, 10),
-        "update-route",
-        "update.route",
-        about::update_route,
-    )
-    // A package manager owns the update (and its route) when the exe lives in its folder.
-    .when(|_| !cfg!(arke_sparkle) && crate::update::package_manager().is_none()),
-    Row::new(
         (P::About, G::AboutAdvanced, 20),
         "settings-file",
         "settings.settings_file",
@@ -1972,7 +1964,7 @@ mod tests {
     }
 
     /// The status bar is a row of its own, not a line under "Show check boxes"; What's new hangs
-    /// under the update card, and the route, the settings file and removal are plain rows of
+    /// under the update card, and the settings file and removal are plain rows of
     /// their own group.
     #[test]
     fn rows_that_read_as_options_of_another_are_placed_on_purpose() {
@@ -1981,7 +1973,7 @@ mod tests {
         assert_eq!(by_key("status-chip").group, by_key("show-checkboxes").group);
         assert!(by_key("whats-new").sub && by_key("whats-new-auto").sub);
         assert_eq!(by_key("whats-new").group, by_key("update").group);
-        for key in ["update-route", "settings-file", "uninstall"] {
+        for key in ["settings-file", "uninstall"] {
             assert_eq!(by_key(key).group, GroupId::AboutAdvanced, "{key}");
             assert!(!by_key(key).sub, "{key}");
         }

@@ -199,28 +199,15 @@ pub(crate) fn available_in(version: &str, localized: Option<&str>) -> Option<Rel
     (!release.blocks.is_empty()).then_some(release)
 }
 
-/// Release asset name of the changelog in `lang` as it was when `version` was released
-/// (`cargo xtask publish` uploads and signs it). `None` for English, whose notes come on their own.
+#[cfg(test)]
 fn localized_changelog_asset(lang: &str, version: &str) -> Option<String> {
     (lang != "en").then(|| format!("arke-{version}-changelog.{lang}.md"))
 }
 
-/// Fetches the changelog in `lang` from the release of `version`, once its signature checks out
-/// (`update_sig.rs`). `None` for English or when anything goes wrong (offline, unsigned, a
-/// release from before the notes were signed). Blocks on the network: background thread.
+/// GitLab feeds carry no remote changelog. Keep the bundled release notes.
 #[cfg(not(test))]
-pub(crate) fn fetch_localized_changelog(lang: &str, version: &str) -> Option<String> {
-    if build_info::GITLAB_WINDOWS {
-        return None;
-    }
-    let asset = localized_changelog_asset(lang, version)?;
-    let url = format!(
-        "https://github.com/{}/releases/download/v{version}/{asset}",
-        build_info::RELEASES_REPO
-    );
-    crate::update::signed_text(&url, &asset, version)
-        .map_err(|err| log::info!("{lang} notes not shown: {err}"))
-        .ok()
+pub(crate) fn fetch_localized_changelog(_lang: &str, _version: &str) -> Option<String> {
+    None
 }
 
 /// Tests have no network: they get what [`set_localized_changelog_for_test`] put in.

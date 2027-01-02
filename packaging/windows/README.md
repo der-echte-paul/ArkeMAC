@@ -6,8 +6,8 @@ It downloads in the background on unmetered connections and waits for file
 operations to finish. Closing the last window or quitting lets the update go in.
 An all-users installation can require administrator approval.
 
-The single exe updates itself in a writable location. Older GitLab builds lacking
-an update source need a one-time replacement. Existing update preferences are
+The single exe updates itself in a writable location. Older builds using GitHub or lacking
+an update source need a one-time replacement with a GitLab build. Existing update preferences are
 respected. Choose Stable or Nightly in Settings → About. Switching to Stable while
 ahead of it waits for a newer stable release.
 

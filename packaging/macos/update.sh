@@ -5,6 +5,10 @@ cd "$(dirname "$0")/../.."
 source packaging/macos/registry.sh
 case "${1:-}" in
     --publish)
+        [[ $api == https://gitlab.tomcom.de/api/v4 && $CI_PROJECT_ID == 665 ]] || {
+            echo "Refusing to publish outside the Arke GitLab registry" >&2
+            exit 2
+        }
         : "${CI_JOB_TOKEN:?Publishing requires a GitLab CI job token}"
         : "${ARKE_CODESIGN_UNLOCK_FILE:?Refusing to publish an ad-hoc app}"
         ;;

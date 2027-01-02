@@ -2,20 +2,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // Additional terms under section 7 of the license: see NOTICE.
 
-//! Automatic updates from GitHub Releases or the signed Windows feeds in `update_gitlab.rs`.
+//! Automatic updates from the signed GitLab Windows feeds in `update_gitlab.rs`.
 //! A portable Windows copy replaces its exe. An installed copy runs the matching setup.
-//!
-//! - Channels: stable sees stable only; RC sees RC and stable; nightly sees everything. Versions
-//!   compare by SemVer (`0.2.0-nightly.20261110` < `0.2.0-rc.1` < `0.2.0`).
 //! - Downloads go to `%LOCALAPPDATA%\Arke\updates` and are installed only with a valid signature
-//!   from Arke's update key (`update_sig.rs`); the notes shown about an update are signed too.
+//!   from the channel's update key (`update_sig.rs`).
 //! - Swap: a running exe can be renamed on Windows, so `arke.exe` -> `arke.exe.old` and the new one
 //!   becomes `arke.exe`, rolled back on failure. Then start the new one
 //!   (`--after-update <old pid>`, which waits for this process to exit before taking over
 //!   residency) and exit; `.old` is deleted on next start.
-//! - Linux: the release has a tarball per architecture (`packaging/linux/bundle.sh`); the program
-//!   is taken out of it and swapped in the same way. A copy a distribution package installed
-//!   ([`package_manager`]) leaves updates to that package manager.
 //! - Network and file work run on background threads; the UI only reads [`UpdateState`].
 //! - With automatic updates on, a found version downloads in the background and goes in at the
 //!   next restart (`update_quiet.rs`); this file is the manual flow and the pieces both share.
@@ -24,7 +18,6 @@ use std::cmp::Ordering;
 use std::path::{Path, PathBuf};
 
 use gpui::{App, Global};
-use sha2::{Digest, Sha256};
 
 use crate::build_info::{self, Channel};
 
@@ -125,9 +118,9 @@ pub(crate) enum UpdateError {
     /// A download file could not be created, read or moved.
     #[error("{0}")]
     Io(#[from] std::io::Error),
-    /// The download does not match its published SHA-256.
-    #[error("{}", t!("update.bad_hash"))]
-    BadHash,
+    /// The download does not match its signed size.
+    #[error("{}", t!("update.bad_size"))]
+    BadSize,
     /// The download has no signature from Arke's update key, or one for another file or version
     /// (`update_sig.rs`): not installed.
     #[error("{}", t!("update.bad_signature"))]
@@ -140,7 +133,7 @@ pub(crate) enum UpdateError {
     NotStarted(#[source] std::io::Error),
 }
 
-/// A newer release on GitHub.
+/// A newer release on GitLab.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Release {
     pub(crate) version: String,
@@ -148,8 +141,6 @@ pub(crate) struct Release {
     pub(crate) exe_url: String,
     pub(crate) exe_name: String,
     pub(crate) size: u64,
-    /// `.sha256` download URL, if any
-    pub(crate) sha_url: Option<String>,
     /// `.minisig` download URL: the signature the download must have (`update_sig.rs`)
     pub(crate) sig_url: String,
     /// Release notes (Markdown) and web page
@@ -164,12 +155,6 @@ pub(crate) const ARCH_SUFFIX: &str = if cfg!(target_arch = "aarch64") {
 } else {
     ""
 };
-
-/// Whether `name` is the release asset for `version` that ends in `suffix` (what follows
-/// `arke-<version>`: `.exe`, `-arm64-setup.exe`, `-linux-x86_64.tar.gz`, see [`asset_suffix`]).
-fn is_exe_for(name: &str, version: &str, suffix: &str) -> bool {
-    name.eq_ignore_ascii_case(&format!("arke-{version}{suffix}"))
-}
 
 /// The end of a Linux release tarball's name; the program in it is [`TARBALL_PROGRAM`].
 const TARBALL_EXTENSION: &str = ".tar.gz";
@@ -189,13 +174,6 @@ pub(crate) fn is_tarball(path: &Path) -> bool {
 /// Added to the asset name for the installer (`installer/arke.iss`): `arke-<version>-setup.exe`,
 /// `arke-<version>-arm64-setup.exe`.
 const SETUP_SUFFIX: &str = "-setup";
-
-/// Pick from the GitHub releases list the newest one visible on this channel, newer than `current`,
-/// with an exe for this architecture: the installer when the installer put this copy here (it
-/// keeps Settings > Apps up to date and can write to Program Files), else the single exe.
-pub(crate) fn pick(json: &str, channel: Channel, current: &Version) -> Option<Release> {
-    pick_for(json, channel, current, &asset_suffix())
-}
 
 /// Whether the installer put the running exe where it is (its uninstaller sits next to it).
 pub(crate) fn installed_by_setup() -> bool {
@@ -218,144 +196,13 @@ pub(crate) fn is_setup(path: &Path) -> bool {
         .is_some_and(|stem| stem.to_string_lossy().ends_with(SETUP_SUFFIX))
 }
 
-/// [`pick`] for the architecture whose assets end in `suffix`.
-fn pick_for(json: &str, channel: Channel, current: &Version, suffix: &str) -> Option<Release> {
-    let list: serde_json::Value = serde_json::from_str(json).ok()?;
-    let mut best: Option<(Version, Release)> = None;
-    for item in list.as_array()? {
-        if item["draft"].as_bool() == Some(true) {
-            continue;
-        }
-        let Some(version) = item["tag_name"].as_str().and_then(Version::parse) else {
-            continue;
-        };
-        if version.channel() > channel || version <= *current {
-            continue;
-        }
-        if best.as_ref().is_some_and(|(v, _)| *v >= version) {
-            continue;
-        }
-        let assets = item["assets"].as_array().cloned().unwrap_or_default();
-        let tag = item["tag_name"].as_str().unwrap_or_default();
-        let tag = tag.strip_prefix('v').unwrap_or(tag);
-        let exe = assets.iter().find(|a| {
-            a["name"]
-                .as_str()
-                .is_some_and(|n| is_exe_for(n, tag, suffix))
-        });
-        let Some(exe) = exe else {
-            continue;
-        };
-        let exe_name = exe["name"].as_str().unwrap_or_default().to_string();
-        let sha_url = assets
-            .iter()
-            .find(|a| a["name"].as_str() == Some(&format!("{exe_name}.sha256")))
-            .and_then(|a| a["browser_download_url"].as_str())
-            .map(str::to_string);
-        let exe_url = exe["browser_download_url"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
-        let release = Release {
-            version: item["tag_name"]
-                .as_str()
-                .unwrap_or_default()
-                .trim_start_matches('v')
-                .to_string(),
-            sig_url: format!("{exe_url}.minisig"),
-            exe_url,
-            exe_name,
-            size: exe["size"].as_u64().unwrap_or(0),
-            sha_url,
-            notes: item["body"].as_str().unwrap_or_default().to_string(),
-            page: item["html_url"].as_str().unwrap_or_default().to_string(),
-        };
-        best = Some((version, release));
-    }
-    best.map(|(_, r)| r)
-}
-
 /// Check once (background thread): `Ok(None)` means up to date.
 pub(crate) fn check(channel: Channel) -> Result<Option<Release>, UpdateError> {
-    if build_info::GITLAB_WINDOWS {
-        let current = Version::parse(build_info::VERSION).ok_or(UpdateError::BadVersion)?;
-        return crate::update_gitlab::check(channel, &current);
-    }
-    let repo = build_info::RELEASES_REPO;
-    if repo.is_empty() {
+    if !build_info::GITLAB_WINDOWS {
         return Err(UpdateError::NoSource);
     }
     let current = Version::parse(build_info::VERSION).ok_or(UpdateError::BadVersion)?;
-    let found = match routed_text(
-        &format!("https://api.github.com/repos/{repo}/releases?per_page=30"),
-        &["Accept: application/vnd.github+json"],
-    ) {
-        Ok(json) => pick(&json, channel, &current),
-        // The API allows 60 requests an hour per address without signing in, soon used up
-        // where many people share one (a school, an office, a café) (#183).
-        Err(crate::platform::http::HttpError::Status(403 | 429)) => {
-            log::info!("update check: GitHub API limit reached, reading the releases feed");
-            let feed = routed_text(&format!("https://github.com/{repo}/releases.atom"), &[])?;
-            pick_from_feed(&feed, repo, channel, &current)
-        }
-        Err(err) => return Err(err.into()),
-    };
-    Ok(found.map(|release| with_signed_notes(release, repo)))
-}
-
-/// Release asset name of the notes Arke shows about `version` (`cargo xtask publish` signs it).
-fn notes_asset(version: &str) -> String {
-    format!("arke-{version}-notes.md")
-}
-
-/// `release` with the notes from the signed notes file instead of the release's text, which
-/// nothing vouches for; without a valid signature, no notes (the release page is a click away).
-fn with_signed_notes(mut release: Release, repo: &str) -> Release {
-    let asset = notes_asset(&release.version);
-    let url = format!(
-        "https://github.com/{repo}/releases/download/v{}/{asset}",
-        release.version
-    );
-    release.notes = match signed_text(&url, &asset, &release.version) {
-        Ok(notes) => notes,
-        Err(err) => {
-            log::info!("update notes not shown: {err}");
-            String::new()
-        }
-    };
-    release
-}
-
-/// The text at `url` (release asset `asset` of `version`), once its signature (`<url>.minisig`)
-/// checks out. Blocks on the network: background thread.
-pub(crate) fn signed_text(url: &str, asset: &str, version: &str) -> Result<String, UpdateError> {
-    let text = routed_text(url, &[])?;
-    let signature = signature_at(&format!("{url}.minisig"))?;
-    if let Err(err) = crate::update_sig::verify(text.as_bytes(), &signature, asset, version) {
-        log::warn!("{asset}: {err}");
-        return Err(UpdateError::BadSignature);
-    }
-    Ok(text)
-}
-
-/// GETs a release URL through the configured update route, then directly on failure.
-pub(crate) fn routed_text(
-    url: &str,
-    headers: &[&str],
-) -> Result<String, crate::platform::http::HttpError> {
-    crate::update_route::fetch(url, |url, proxy| {
-        crate::platform::http::get_text_via(url, headers, proxy)
-    })
-}
-
-/// A `.minisig` file's text; a missing one is an unsigned file.
-fn signature_at(url: &str) -> Result<String, UpdateError> {
-    signature_from(routed_text(url, &[]))
-}
-
-/// [`signature_at`] straight from GitHub.
-fn signature_direct(url: &str) -> Result<String, UpdateError> {
-    signature_from(crate::platform::http::get_text(url, &[]))
+    crate::update_gitlab::check(channel, &current)
 }
 
 fn signature_from(
@@ -366,119 +213,6 @@ fn signature_from(
         Err(crate::platform::http::HttpError::Status(404)) => Err(UpdateError::BadSignature),
         Err(err) => Err(err.into()),
     }
-}
-
-/// [`pick`] from the releases feed (`releases.atom`): a web page, not the API, so the API's
-/// limit doesn't apply. It lists the newest releases, prereleases too, without their files; the
-/// files' addresses follow from the tag and the names `cargo xtask build` gives them.
-fn pick_from_feed(feed: &str, repo: &str, channel: Channel, current: &Version) -> Option<Release> {
-    pick_from_feed_for(feed, repo, channel, current, &asset_suffix())
-}
-
-fn pick_from_feed_for(
-    feed: &str,
-    repo: &str,
-    channel: Channel,
-    current: &Version,
-    suffix: &str,
-) -> Option<Release> {
-    let tag_page = format!("https://github.com/{repo}/releases/tag/");
-    let mut best: Option<(Version, Release)> = None;
-    for entry in feed.split("<entry>").skip(1) {
-        let Some(at) = entry.find(&tag_page) else {
-            continue;
-        };
-        let tag = &entry[at + tag_page.len()..];
-        let tag = &tag[..tag.find('"').unwrap_or(tag.len())];
-        let Some(version) = Version::parse(tag) else {
-            continue;
-        };
-        if version.channel() > channel
-            || version <= *current
-            || best.as_ref().is_some_and(|(v, _)| *v >= version)
-        {
-            continue;
-        }
-        let number = tag.strip_prefix('v').unwrap_or(tag);
-        let exe_name = format!("arke-{number}{suffix}");
-        let exe_url = format!("https://github.com/{repo}/releases/download/{tag}/{exe_name}");
-        let content = entry
-            .split_once("<content type=\"html\">")
-            .and_then(|(_, rest)| rest.split_once("</content>"))
-            .map_or("", |(content, _)| content);
-        // A release can ship for Windows alone (Linux is in RCs only until it leaves preview):
-        // a tarball is there only when the page's download table links it.
-        if suffix.ends_with(TARBALL_EXTENSION) && !content.contains(&exe_name) {
-            continue;
-        }
-        let release = Release {
-            version: number.to_owned(),
-            sha_url: Some(format!("{exe_url}.sha256")),
-            sig_url: format!("{exe_url}.minisig"),
-            exe_url,
-            exe_name,
-            // Not in the feed: the download tells it.
-            size: 0,
-            notes: notes_from_feed(content),
-            page: format!("{tag_page}{tag}"),
-        };
-        best = Some((version, release));
-    }
-    best.map(|(_, r)| r)
-}
-
-/// The release notes from the feed (escaped HTML GitHub made from the Markdown) back as the
-/// Markdown the notes page reads: headings and list items as text, links and other markup
-/// dropped.
-fn notes_from_feed(content: &str) -> String {
-    // Escaped twice: the HTML in the XML, and text in the HTML. `&amp;` last each time.
-    let unescape = |s: &str| {
-        s.replace("&lt;", "<")
-            .replace("&gt;", ">")
-            .replace("&quot;", "\"")
-            .replace("&#39;", "'")
-            .replace("&amp;", "&")
-    };
-    let html = unescape(content);
-    let text = |s: &str| {
-        let mut out = String::new();
-        let mut in_tag = false;
-        for c in s.chars() {
-            match c {
-                '<' => in_tag = true,
-                '>' => in_tag = false,
-                c if !in_tag => out.push(c),
-                _ => {}
-            }
-        }
-        unescape(out.trim())
-    };
-    let mut notes = String::new();
-    let mut rest = html.as_str();
-    while let Some(open) = rest.find('<') {
-        rest = &rest[open..];
-        let (tag, close) = if rest.starts_with("<h3") {
-            ("### ", "</h3>")
-        } else if rest.starts_with("<li") {
-            ("- ", "</li>")
-        } else {
-            rest = &rest[1..];
-            continue;
-        };
-        let end = rest.find(close).unwrap_or(rest.len());
-        let body = &rest[rest.find('>').map_or(0, |i| i + 1).min(end)..end];
-        if tag == "### " && !notes.is_empty() {
-            notes.push('\n');
-        }
-        notes.push_str(tag);
-        notes.push_str(&text(body));
-        notes.push('\n');
-        if tag == "### " {
-            notes.push('\n');
-        }
-        rest = &rest[end..];
-    }
-    notes
 }
 
 pub(crate) fn updates_dir() -> Option<PathBuf> {
@@ -505,7 +239,7 @@ fn part_path(target: &Path) -> PathBuf {
     target.with_file_name(format!("{stem}.part"))
 }
 
-/// Download the new version (background thread) and verify SHA-256. `progress(downloaded, total)`.
+/// Download the new version (background thread) and verify its size and signature. `progress(downloaded, total)`.
 pub(crate) fn download(
     release: &Release,
     progress: &mut dyn FnMut(u64, Option<u64>),
@@ -524,6 +258,10 @@ pub(crate) fn download_to(
     release: &Release,
     progress: &mut dyn FnMut(u64, Option<u64>) -> bool,
 ) -> Result<PathBuf, UpdateError> {
+    if !build_info::GITLAB_WINDOWS || !crate::update_gitlab::valid_source(release, &asset_suffix())
+    {
+        return Err(UpdateError::BadSignature);
+    }
     std::fs::create_dir_all(dir)?;
     let target = dir.join(&release.exe_name);
     let part = part_path(&target);
@@ -533,64 +271,27 @@ pub(crate) fn download_to(
             let _ = std::fs::remove_file(path);
         }
     }
-    // Through the route first; a route that hands out something else (a mirror's error page
-    // with status 200) gets one more try straight from GitHub.
-    let mut direct = false;
-    let (bytes, signature) = loop {
-        {
-            let mut file = std::fs::OpenOptions::new()
-                .create(true)
-                .truncate(false)
-                .read(true)
-                .write(true)
-                .open(&part)?;
-            if direct {
-                crate::platform::http::get_resumed_via(
-                    &release.exe_url,
-                    &mut file,
-                    progress,
-                    None,
-                )?;
-            } else {
-                crate::update_route::fetch(&release.exe_url, |url, proxy| {
-                    crate::platform::http::get_resumed_via(url, &mut file, progress, proxy)
-                })?;
-            }
-        }
-        // Nothing is installed without Arke's signature for this very file and version.
-        let signature = if direct {
-            signature_direct(&release.sig_url)?
-        } else {
-            signature_at(&release.sig_url)?
-        };
-        let bytes = std::fs::read(&part)?;
-        match crate::update_sig::verify(&bytes, &signature, &release.exe_name, &release.version) {
-            Ok(()) => break (bytes, signature),
-            Err(err) => {
-                log::warn!("{}: {err}", release.exe_name);
-                let _ = std::fs::remove_file(&part);
-                match crate::update_route::last() {
-                    Some(crate::update_route::Used::Route(host)) if !direct => {
-                        crate::update_route::fell_back(&host, &err.to_string());
-                        direct = true;
-                    }
-                    _ => return Err(UpdateError::BadSignature),
-                }
-            }
-        }
-    };
-    if let Some(sha_url) = &release.sha_url {
-        let expected = routed_text(sha_url, &[])?;
-        let expected = expected
-            .split_whitespace()
-            .next()
-            .unwrap_or_default()
-            .to_lowercase();
-        let actual = arke_core::format::hex(&Sha256::digest(&bytes));
-        if actual != expected {
-            let _ = std::fs::remove_file(&part);
-            return Err(UpdateError::BadHash);
-        }
+    {
+        let mut file = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(&part)?;
+        crate::platform::http::get_resumed_via(&release.exe_url, &mut file, progress, None)?;
+    }
+    let bytes = std::fs::read(&part)?;
+    if bytes.len() as u64 != release.size {
+        let _ = std::fs::remove_file(&part);
+        return Err(UpdateError::BadSize);
+    }
+    let signature = signature_from(crate::platform::http::get_text(&release.sig_url, &[]))?;
+    if let Err(err) =
+        crate::update_sig::verify(&bytes, &signature, &release.exe_name, &release.version)
+    {
+        log::warn!("{}: {err}", release.exe_name);
+        let _ = std::fs::remove_file(&part);
+        return Err(UpdateError::BadSignature);
     }
     // The signature stays with the file: it is checked again before the file goes in or runs
     // ([`check_download`]), however long it waits here.
@@ -1179,48 +880,6 @@ pub(crate) fn package_manager() -> Option<PackageManager> {
             .collect::<Vec<_>>();
         package_manager_for(&exe, &scoop_roots)
     })
-}
-
-/// Arke's own package repositories (github.com/Koimsurai/arke-packages): how to add them.
-pub(crate) const REPOSITORY_URL: &str = "https://github.com/Koimsurai/arke-packages#readme";
-
-/// Whether this Arke is one of its releases' own packages, installed with no Arke package
-/// repository set up: its package manager then never sees a new version. A distribution's own
-/// package (built with `ARKE_PACKAGED_BY`) comes from that distribution's repository. Cached.
-pub(crate) fn repository_missing() -> bool {
-    static MISSING: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *MISSING.get_or_init(|| {
-        PACKAGED_BY.is_none()
-            && package_manager().is_some_and(|manager| !has_repository(manager, Path::new("/")))
-    })
-}
-
-/// Whether `manager`'s configuration under `root` names Arke's package repositories, as their
-/// instructions add them. `true` for a manager they don't serve.
-fn has_repository(manager: PackageManager, root: &Path) -> bool {
-    let names = |file: &Path| {
-        std::fs::read_to_string(file).is_ok_and(|text| text.contains("arke-packages"))
-    };
-    let any_in = |dir: &str| {
-        std::fs::read_dir(root.join(dir))
-            .into_iter()
-            .flatten()
-            .flatten()
-            .any(|entry| names(&entry.path()))
-    };
-    match manager {
-        PackageManager::Apt => {
-            any_in("etc/apt/sources.list.d") || names(&root.join("etc/apt/sources.list"))
-        }
-        PackageManager::Dnf => any_in("etc/yum.repos.d"),
-        PackageManager::Zypper => any_in("etc/zypp/repos.d"),
-        PackageManager::Pacman => names(&root.join("etc/pacman.conf")),
-        PackageManager::Scoop
-        | PackageManager::Winget
-        | PackageManager::Nix
-        | PackageManager::NixOs
-        | PackageManager::Aur => true,
-    }
 }
 
 /// The user's Nix profiles under `home`, where `nix profile` (and `nix-env`) install.
@@ -1815,7 +1474,7 @@ fn roll_back_with(steps: &dyn SwapSteps, exe: &Path) -> std::io::Result<()> {
 pub(crate) enum OnChannelChange {
     /// A download is running or done: that release stays.
     Keep,
-    /// Checks are off: drop the old channel's answer, don't contact GitHub.
+    /// Checks are off: drop the old channel's answer, don't contact GitLab.
     Forget,
     /// Check the new channel right away.
     Check,
@@ -1965,7 +1624,6 @@ fn release_on_disk(version: String) -> Release {
         exe_url: String::new(),
         exe_name: String::new(),
         size: 0,
-        sha_url: None,
         sig_url: String::new(),
         notes: String::new(),
         page: String::new(),
@@ -1990,7 +1648,7 @@ mod tests {
     use super::*;
 
     /// The hourly timer checks on every tick, even one a little early, and never twice in a row
-    /// right after a check (a restart soon after starting doesn't ask GitHub again).
+    /// right after a check (a restart soon after starting doesn't ask GitLab again).
     #[test]
     fn automatic_checks_come_about_hourly() {
         let at = 1_000_000;
@@ -2086,123 +1744,12 @@ mod tests {
     }
 
     #[test]
-    fn picks_the_newest_release_the_channel_can_see() {
-        let json = r#"[
-          {"tag_name":"v0.3.0-nightly.20261112","draft":false,"body":"n","html_url":"p3",
-           "assets":[{"name":"arke-0.3.0-nightly.20261112.exe","browser_download_url":"u3","size":3},
-                     {"name":"arke-0.3.0-nightly.20261112.exe.sha256","browser_download_url":"s3"}]},
-          {"tag_name":"v0.2.0-rc.1","draft":false,"body":"r","html_url":"p2",
-           "assets":[{"name":"arke-0.2.0-rc.1.exe","browser_download_url":"u2","size":2}]},
-          {"tag_name":"v0.2.0","draft":true,"body":"","html_url":"",
-           "assets":[{"name":"arke-0.2.0.exe","browser_download_url":"x","size":1}]},
-          {"tag_name":"v0.1.5","draft":false,"body":"s","html_url":"p1",
-           "assets":[{"name":"arke-0.1.5.exe","browser_download_url":"u1","size":1}]}
-        ]"#;
-        // The x64 exe's assets, whatever system the test runs on.
-        let pick =
-            |json: &str, channel, current: &Version| pick_for(json, channel, current, ".exe");
-        let current = v("0.1.0");
-        let nightly = pick(json, Channel::Nightly, &current).unwrap();
-        assert_eq!(nightly.version, "0.3.0-nightly.20261112");
-        assert_eq!(nightly.sha_url.as_deref(), Some("s3"));
-        assert_eq!(
-            pick(json, Channel::Rc, &current).unwrap().version,
-            "0.2.0-rc.1"
-        );
-        // Drafts don't count.
-        assert_eq!(
-            pick(json, Channel::Stable, &current).unwrap().version,
-            "0.1.5"
-        );
-        assert!(
-            pick(json, Channel::Stable, &v("0.1.5")).is_none(),
-            "already up to date"
-        );
-        assert!(pick("not json", Channel::Stable, &current).is_none());
-    }
-
-    /// With the API's hourly limit used up, the releases feed gives the same choice; the files'
-    /// addresses come from the tag, the notes from the feed's HTML (#183).
-    #[test]
-    fn picks_from_the_releases_feed_when_the_api_is_limited() {
-        let entry = |tag: &str, content: &str| {
-            format!(
-                "<entry>\n<id>tag:github.com,2008:Repository/1/{tag}</id>\n\
-                 <link rel=\"alternate\" type=\"text/html\" \
-                 href=\"https://github.com/o/r/releases/tag/{tag}\"/>\n<title>Arke {tag}</title>\n\
-                 <content type=\"html\">{content}</content>\n</entry>\n"
-            )
-        };
-        let notes = "&lt;p&gt;(2026-11-18)&lt;/p&gt;\n&lt;h3&gt;Fixes&lt;/h3&gt;\n&lt;ul&gt;\n\
-             &lt;li&gt;Updates work behind a shared address (&lt;a class=&quot;issue-link&quot; \
-             href=&quot;https://github.com/o/r/issues/183&quot;&gt;#183&lt;/a&gt;)&lt;/li&gt;\n\
-             &lt;li&gt;Tom &amp;amp; Jerry &amp;lt;3&lt;/li&gt;\n&lt;/ul&gt;";
-        let feed = format!(
-            "<?xml version=\"1.0\"?>\n<feed>\n<link href=\"https://github.com/o/r/releases\"/>\n{}{}{}{}</feed>",
-            entry("v0.6.2-rc.1", "rc"),
-            entry("v0.6.1", notes),
-            entry("v0.6.0", "old"),
-            entry("nightly-junk", "")
-        );
-        let current = v("0.6.0");
-
-        let stable = pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, ".exe").unwrap();
-        assert_eq!(stable.version, "0.6.1");
-        assert_eq!(stable.exe_name, "arke-0.6.1.exe");
-        assert_eq!(
-            stable.exe_url,
-            "https://github.com/o/r/releases/download/v0.6.1/arke-0.6.1.exe"
-        );
-        assert_eq!(
-            stable.sha_url.as_deref(),
-            Some("https://github.com/o/r/releases/download/v0.6.1/arke-0.6.1.exe.sha256")
-        );
-        assert_eq!(stable.page, "https://github.com/o/r/releases/tag/v0.6.1");
-        assert_eq!(
-            stable.notes,
-            "### Fixes\n\n- Updates work behind a shared address (#183)\n- Tom & Jerry <3\n"
-        );
-
-        let rc =
-            pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, "-arm64-setup.exe").unwrap();
-        assert_eq!(rc.version, "0.6.2-rc.1");
-        assert_eq!(
-            rc.exe_url,
-            "https://github.com/o/r/releases/download/v0.6.2-rc.1/arke-0.6.2-rc.1-arm64-setup.exe"
-        );
-        // A tarball only where the page's download table links it: 0.6.1 shipped for Windows
-        // alone, 0.6.2-rc.1 for Linux too.
-        let linux = "-linux-x86_64.tar.gz";
-        let feed = format!(
-            "<feed>\n{}{}</feed>",
-            entry(
-                "v0.6.2-rc.1",
-                "&lt;a href=&quot;https://github.com/o/r/releases/download/v0.6.2-rc.1/\
-                 arke-0.6.2-rc.1-linux-x86_64.tar.gz&quot;&gt;tar.gz&lt;/a&gt;"
-            ),
-            entry("v0.6.1", notes),
-        );
-        assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &current, linux).is_none());
-        let tarball = pick_from_feed_for(&feed, "o/r", Channel::Rc, &current, linux).unwrap();
-        assert_eq!(
-            (tarball.exe_name.as_str(), tarball.sig_url.as_str()),
-            (
-                "arke-0.6.2-rc.1-linux-x86_64.tar.gz",
-                "https://github.com/o/r/releases/download/v0.6.2-rc.1/arke-0.6.2-rc.1-linux-x86_64.tar.gz.minisig"
-            )
-        );
-        assert!(pick_from_feed_for(&feed, "o/r", Channel::Stable, &v("0.6.1"), ".exe").is_none());
-        assert!(pick_from_feed_for("<html>", "o/r", Channel::Stable, &current, ".exe").is_none());
-    }
-
-    #[test]
     fn changing_the_channel_rechecks_unless_a_download_holds_on() {
         let release = Release {
             version: "0.4.0-rc.1".into(),
             exe_url: String::new(),
             exe_name: String::new(),
             size: 0,
-            sha_url: None,
             sig_url: String::new(),
             notes: String::new(),
             page: String::new(),
@@ -2249,153 +1796,8 @@ mod tests {
         );
     }
 
-    /// Against the real releases: `cargo nextest run -p arke-app --run-ignored only live_`.
-    /// The feed picks what the API picks, with the same files.
-    #[test]
-    #[ignore = "network"]
-    fn live_channels() {
-        let json = crate::platform::http::get_text(
-            "https://api.github.com/repos/Koimsurai/Arke/releases?per_page=30",
-            &["Accept: application/vnd.github+json"],
-        )
-        .unwrap();
-        let feed =
-            crate::platform::http::get_text("https://github.com/Koimsurai/Arke/releases.atom", &[])
-                .unwrap();
-        for (current, channel) in [
-            (v("0.3.0"), Channel::Stable),
-            (v("0.3.0"), Channel::Rc),
-            (v("0.5.2"), Channel::Stable),
-        ] {
-            let api = pick_for(&json, channel, &current, "-setup.exe").unwrap();
-            let from_feed =
-                pick_from_feed_for(&feed, "Koimsurai/Arke", channel, &current, "-setup.exe")
-                    .unwrap();
-            assert_eq!(
-                (&from_feed.version, &from_feed.exe_url, &from_feed.sha_url),
-                (&api.version, &api.exe_url, &api.sha_url),
-                "{channel:?} from {current:?}"
-            );
-            assert!(!from_feed.notes.is_empty());
-        }
-        assert!(pick(&json, Channel::Stable, &v("0.3.0")).is_none_or(|r| !r.version.contains('-')));
-        let latest = pick_from_feed_for(
-            &feed,
-            "Koimsurai/Arke",
-            Channel::Stable,
-            &v("0.5.2"),
-            ".exe",
-        )
-        .unwrap();
-        let sha = crate::platform::http::get_text(latest.sha_url.as_deref().unwrap(), &[]).unwrap();
-        assert_eq!(sha.split_whitespace().next().map(str::len), Some(64));
-        assert!(latest.notes.starts_with("### ") && latest.notes.contains("\n\n### "));
-    }
-
-    /// #249 against the real releases, through an HTTP proxy as the download route
-    /// (`ARKE_TEST_PROXY=127.0.0.1:18080`): the 0.8.1 installer comes through the route whole.
-    /// 0.8.1 predates update signatures, so its `.sha256` stands in for them here.
-    #[test]
-    #[ignore = "network"]
-    fn live_download_through_a_proxy() {
-        let proxy = std::env::var("ARKE_TEST_PROXY").expect("ARKE_TEST_PROXY=host:port");
-        crate::update_route::set(&proxy);
-        let url = "https://github.com/Koimsurai/Arke/releases/download/v0.8.1/arke-0.8.1-setup.exe";
-        let tmp_dir = tempfile::tempdir().unwrap();
-        let path = tmp_dir.path().join("arke-live-route.exe");
-        let mut file = std::fs::OpenOptions::new()
-            .create(true)
-            .truncate(true)
-            .read(true)
-            .write(true)
-            .open(&path)
-            .unwrap();
-        crate::update_route::fetch(url, |url, proxy| {
-            crate::platform::http::get_resumed_via(url, &mut file, &mut |_, _| true, proxy)
-        })
-        .unwrap();
-        drop(file);
-        let used = crate::update_route::last();
-        assert!(
-            matches!(&used, Some(crate::update_route::Used::Route(_))),
-            "{used:?}"
-        );
-        let sha = crate::update_route::fetch(&format!("{url}.sha256"), |url, proxy| {
-            crate::platform::http::get_text_via(url, &[], proxy)
-        })
-        .unwrap();
-        let bytes = std::fs::read(&path).unwrap();
-        crate::update_route::set("");
-        let actual = arke_core::format::hex(&Sha256::digest(&bytes));
-        assert_eq!(
-            sha.split_whitespace().next().map(str::to_ascii_lowercase),
-            Some(actual),
-            "{} bytes",
-            bytes.len()
-        );
-    }
-
-    #[test]
-    fn picks_the_exe_for_this_architecture() {
-        let json = r#"[
-          {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"arke-0.3.0-arm64.exe","browser_download_url":"a","size":2},
-                     {"name":"arke-0.3.0-arm64.exe.sha256","browser_download_url":"as"},
-                     {"name":"arke-0.3.0.exe","browser_download_url":"x","size":1},
-                     {"name":"arke-0.3.0.exe.sha256","browser_download_url":"xs"}]},
-          {"tag_name":"v0.2.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"arke-0.2.0.exe","browser_download_url":"old","size":1}]}
-        ]"#;
-        let current = v("0.1.0");
-        let x64 = pick_for(json, Channel::Stable, &current, ".exe").unwrap();
-        assert_eq!(
-            (x64.exe_url.as_str(), x64.sha_url.as_deref()),
-            ("x", Some("xs"))
-        );
-        let arm = pick_for(json, Channel::Stable, &current, "-arm64.exe").unwrap();
-        assert_eq!(
-            (arm.exe_url.as_str(), arm.sha_url.as_deref()),
-            ("a", Some("as"))
-        );
-        // An ARM64 build skips releases that only have the x64 exe.
-        assert!(pick_for(json, Channel::Stable, &v("0.3.0"), "-arm64.exe").is_none());
-        assert_eq!(
-            pick_for(
-                &json.replace("arke-0.3.0-arm64", "gone"),
-                Channel::Stable,
-                &current,
-                "-arm64.exe"
-            ),
-            None,
-            "no ARM64 exe in either release"
-        );
-    }
-
     #[test]
     fn an_installed_copy_updates_through_the_installer() {
-        let json = r#"[
-          {"tag_name":"v0.4.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"arke-0.4.0.exe","browser_download_url":"x","size":1},
-                     {"name":"arke-0.4.0-setup.exe","browser_download_url":"s","size":3},
-                     {"name":"arke-0.4.0-setup.exe.sha256","browser_download_url":"ss"},
-                     {"name":"arke-0.4.0-arm64-setup.exe","browser_download_url":"as","size":4}]},
-          {"tag_name":"v0.3.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"arke-0.3.0.exe","browser_download_url":"old","size":1}]}
-        ]"#;
-        let current = v("0.2.0");
-        let setup = pick_for(json, Channel::Stable, &current, "-setup.exe").unwrap();
-        assert_eq!(
-            (
-                setup.exe_url.as_str(),
-                setup.sha_url.as_deref(),
-                setup.exe_name.as_str()
-            ),
-            ("s", Some("ss"), "arke-0.4.0-setup.exe")
-        );
-        let arm = pick_for(json, Channel::Stable, &current, "-arm64-setup.exe").unwrap();
-        assert_eq!(arm.exe_url, "as");
-        // Releases from before the installer have none: an installed copy waits for one.
-        assert!(pick_for(json, Channel::Stable, &v("0.4.0"), "-setup.exe").is_none());
         assert!(is_setup(Path::new(r"C:\u\arke-0.4.0-setup.exe")));
         assert!(is_setup(Path::new(r"C:\u\arke-0.4.0-arm64-setup.exe")));
         assert!(!is_setup(Path::new(r"C:\u\arke-0.4.0.exe")));
@@ -2467,36 +1869,6 @@ mod tests {
                 )
             );
         }
-        let json = r#"[
-          {"tag_name":"v0.14.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"arke-0.14.0.exe","browser_download_url":"x","size":1},
-                     {"name":"arke-0.14.0-linux-aarch64.tar.gz","browser_download_url":"a","size":2},
-                     {"name":"arke-0.14.0-linux-x86_64.tar.gz","browser_download_url":"t","size":3},
-                     {"name":"arke-0.14.0-linux-x86_64.tar.gz.sha256","browser_download_url":"ts"},
-                     {"name":"arke-0.14.0-linux-x86_64.deb","browser_download_url":"d","size":4}]}
-        ]"#;
-        let tarball =
-            pick_for(json, Channel::Stable, &v("0.13.0"), "-linux-x86_64.tar.gz").unwrap();
-        assert_eq!(
-            (
-                tarball.exe_url.as_str(),
-                tarball.sha_url.as_deref(),
-                tarball.sig_url.as_str()
-            ),
-            ("t", Some("ts"), "t.minisig")
-        );
-        // A release from before the Linux tarballs has nothing for a Linux copy.
-        let windows_only = r#"[{"tag_name":"v0.14.0","draft":false,"body":"","html_url":"p",
-           "assets":[{"name":"arke-0.14.0.exe","browser_download_url":"x","size":1}]}]"#;
-        assert!(
-            pick_for(
-                windows_only,
-                Channel::Stable,
-                &v("0.13.0"),
-                "-linux-x86_64.tar.gz"
-            )
-            .is_none()
-        );
         assert!(is_tarball(Path::new("/u/arke-0.14.0-linux-x86_64.tar.gz")));
         assert!(!is_tarball(Path::new(r"C:\u\arke-0.14.0.exe")));
         assert!(!is_setup(Path::new("/u/arke-0.14.0-linux-x86_64.tar.gz")));
@@ -2550,61 +1922,6 @@ mod tests {
             packaged_by(&elsewhere, Some("nix"), false),
             Some(PackageManager::Nix)
         );
-    }
-
-    /// Arke's repositories are found where their instructions put them, for each package manager.
-    #[test]
-    fn a_set_up_repository_is_found() {
-        let tmp_dir = tempfile::tempdir().unwrap();
-        let root = tmp_dir.path();
-        let managers = [
-            PackageManager::Apt,
-            PackageManager::Dnf,
-            PackageManager::Zypper,
-            PackageManager::Pacman,
-        ];
-        for manager in managers {
-            assert!(
-                !has_repository(manager, root),
-                "{manager:?} with nothing set up"
-            );
-        }
-        let write = |file: &str, text: &str| {
-            let path = root.join(file);
-            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
-            std::fs::write(path, text).unwrap();
-        };
-        write(
-            "etc/pacman.conf",
-            "[core]\nInclude = /etc/pacman.d/mirrorlist\n",
-        );
-        write(
-            "etc/apt/sources.list.d/debian.sources",
-            "URIs: http://deb.debian.org/debian\n",
-        );
-        assert!(!has_repository(PackageManager::Pacman, root));
-        assert!(!has_repository(PackageManager::Apt, root));
-        let site = "https://koimsurai.github.io/arke-packages";
-        write(
-            "etc/apt/sources.list.d/arke.sources",
-            &format!("URIs: {site}/deb\n"),
-        );
-        write(
-            "etc/yum.repos.d/arke-rc.repo",
-            &format!("baseurl={site}/rpm/rc\n"),
-        );
-        write(
-            "etc/zypp/repos.d/arke-rc.repo",
-            &format!("baseurl={site}/rpm/rc\n"),
-        );
-        write(
-            "etc/pacman.conf",
-            &format!("[arke]\nServer = {site}/arch/rc/$arch\n"),
-        );
-        for manager in managers {
-            assert!(has_repository(manager, root), "{manager:?} set up");
-        }
-        assert!(has_repository(PackageManager::Nix, root));
     }
 
     /// On NixOS an Arke from the store is the system configuration's, unless a user's profile
