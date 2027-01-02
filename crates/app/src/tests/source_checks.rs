@@ -1696,14 +1696,6 @@ const SHARED_STATE: &[(&str, &str)] = &[
         "whether the install folder is writable, read once",
     ),
     (
-        "update_route.rs CURRENT",
-        "the update route, kept in step with the settings, which Settings follows",
-    ),
-    (
-        "update_route.rs LAST",
-        "the last update request's route, shown after UpdateState::set, which notifies",
-    ),
-    (
         "video_host.rs BLOCKED_UNTIL",
         "video helper process: retry back-off; never drawn",
     ),

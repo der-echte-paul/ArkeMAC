@@ -40,7 +40,7 @@ pub(crate) fn check(channel: Channel, current: &Version) -> Result<Option<Releas
     };
     let package = format!("arke-windows-{kind}-{arch}");
     let url = format!("{REGISTRY}/{package}-feed/1.0.0/latest.txt");
-    let feed = crate::update::routed_text(&url, &["Cache-Control: no-cache"])?;
+    let feed = crate::platform::http::get_text(&url, &["Cache-Control: no-cache"])?;
     parse(
         &feed,
         &package,
@@ -96,10 +96,38 @@ fn parse(
         exe_url,
         exe_name,
         size: size.parse().map_err(|_| bad())?,
-        sha_url: None,
         notes: String::new(),
         page: "https://gitlab.tomcom.de/paule/Arke/-/packages".into(),
     }))
+}
+
+/// Recheck the origin and both asset names before opening a file or making a request.
+pub(crate) fn valid_source(release: &Release, suffix: &str) -> bool {
+    let Some(version) = Version::parse(&release.version) else {
+        return false;
+    };
+    let kind = source(version.channel()).0;
+    let arch = if suffix.starts_with("-arm64") {
+        "arm64"
+    } else {
+        "x64"
+    };
+    let prefix = format!("{REGISTRY}/arke-windows-{kind}-{arch}/0.0.");
+    let Some((build, asset)) = release
+        .exe_url
+        .strip_prefix(&prefix)
+        .and_then(|s| s.split_once('/'))
+    else {
+        return false;
+    };
+    build.parse::<u64>().is_ok_and(|n| n > 0)
+        && release
+            .version
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.'))
+        && asset == format!("arke-{}{suffix}", release.version)
+        && asset == release.exe_name
+        && release.sig_url == format!("{}.minisig", release.exe_url)
 }
 
 /// WinRust's hourly task may prepare an update while the per-user app is closed.
@@ -136,7 +164,6 @@ fn stage() -> Result<(), UpdateError> {
     let Some(settings) = preferences(&bytes) else {
         return Ok(());
     };
-    crate::update_route::set(&settings.update_route);
     let Some(release) = update::check(settings.update_channel())? else {
         return Ok(());
     };
@@ -208,6 +235,15 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(setup.size, 90);
+        let suffix = "-arm64-setup.exe";
+        assert!(valid_source(&setup, suffix));
+        assert!(!valid_source(&setup, "-setup.exe"));
+        let mut other = setup.clone();
+        other.sig_url = "https://example.org/signature".into();
+        assert!(!valid_source(&other, suffix));
+        other.exe_url = setup.exe_url.replace("gitlab.tomcom.de", "example.org");
+        other.sig_url = format!("{}.minisig", other.exe_url);
+        assert!(!valid_source(&other, suffix));
         assert!(setup.exe_url.ends_with(
             "/arke-windows-nightly-arm64/0.0.23/arke-0.16.0-nightly.23-arm64-setup.exe"
         ));

@@ -8,15 +8,13 @@
 pub(crate) const VERSION: &str = env!("ARKE_VERSION");
 /// Short commit hash (empty when built outside git)
 pub(crate) const COMMIT: &str = env!("ARKE_COMMIT");
-/// GitHub repo with releases (`owner/name`), empty for GitLab and development builds.
-pub(crate) const RELEASES_REPO: &str = env!("ARKE_RELEASES_REPO");
 /// Only protected Windows pipelines opt into the fork's signing keys and registry.
 pub(crate) const GITLAB_WINDOWS: bool = cfg!(windows)
     && match option_env!("ARKE_GITLAB_WINDOWS") {
         Some(flag) => matches!(flag.as_bytes(), b"1"),
         None => false,
     };
-pub(crate) const HAS_UPDATES: bool = GITLAB_WINDOWS || !RELEASES_REPO.is_empty();
+pub(crate) const HAS_UPDATES: bool = GITLAB_WINDOWS;
 /// Where Arke's source code is published (Settings › About › Source code).
 pub(crate) const SOURCE_URL: &str = "https://github.com/Koimsurai/Arke";
 /// Whose Arke is, in Settings › About; the same words in every language (NOTICE, section 7(b)).

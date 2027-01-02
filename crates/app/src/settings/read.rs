@@ -227,7 +227,7 @@ settings! {
         show_length show_bitrate decimal_sizes kb_sizes tray_icon
         menu_pin_owners menu_pin_verbs
         menu_pin_types menu_pin_seen pin_hint_seen expand_more_options more_options_rows mft_list
-        shortcuts update_auto update_checked update_dismissed update_route
+        shortcuts update_auto update_checked update_dismissed
         redirection_guard_by_policy taskbar_pins_id whats_new_auto whats_new_seen
         whats_new_previewed autostart start_menu start_menu_offered
         onboarding_done onboarding_offered start_folder start_workspace new_tab_folder;

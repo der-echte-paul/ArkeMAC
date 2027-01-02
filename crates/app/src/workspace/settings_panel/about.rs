@@ -3,17 +3,16 @@
 // Additional terms under section 7 of the license: see NOTICE.
 
 //! Settings › About and updates: the version, the settings file, updates, What's New, the setup
-//! guide, reporting a problem, and removing Arke. The page's own state is the update route's box,
+//! guide, reporting a problem, and removing Arke. The page's own state is
 //! the report's scrolling and the removal's confirmation.
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, ClickEvent, Context, Entity, Focusable as _, Window, div, prelude::*};
+use gpui::{AnyElement, ClickEvent, Context, div, prelude::*};
 
-use super::rows::{card, readable, set, sub_row_from, switch, text_button, under_title};
+use super::rows::{card, readable, sub_row_from, switch, text_button, under_title};
 use super::{Page, SettingsEvent, SettingsPanel};
 use crate::assets::Icon;
-use crate::text_input::{InputEvent, TextInput};
 use crate::theme;
 
 fn tagline() -> Cow<'static, str> {
@@ -61,14 +60,6 @@ pub(super) fn update(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElemen
         p.ui,
         cx,
     )
-}
-
-/// The download route, a row of the "Network and file locations" group (it was inside the update
-/// card). Hidden while a package manager owns the exe, as the rest of the update card is.
-pub(super) fn update_route(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
-    let page = p.panel;
-    let focused = page.route_input.focus_handle(cx).is_focused(p.window);
-    super::super::update_page::route_row(&p.s.update_route, (&page.route_input, focused))
 }
 
 /// Where the rows under the update card start: in line with what it shows open, with its title
@@ -284,26 +275,4 @@ fn open_licenses(cx: &mut gpui::App) {
         }
     })
     .detach();
-}
-
-impl SettingsPanel {
-    /// Background image path input: Enter applies (empty means no image), Esc cancels.
-    /// The download route is saved as typed; Settings says under it when it can't be used.
-    pub(super) fn on_route_input(
-        &mut self,
-        input: &Entity<TextInput>,
-        event: &InputEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let text = input.read(cx).committed_text().trim().to_owned();
-        set(cx, |s| {
-            if s.update_route != text {
-                s.update_route = text;
-            }
-        });
-        if matches!(event, InputEvent::Confirm | InputEvent::Cancel) {
-            window.focus(&self.focus, cx);
-        }
-    }
 }

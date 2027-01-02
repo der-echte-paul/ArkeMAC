@@ -431,33 +431,27 @@ impl SettingsPanel {
                 t!("backup.import_placeholder", locale = locale),
             ),
             (&self.app_input, t!("openwith.placeholder", locale = locale)),
-            (
-                &self.route_input,
-                t!("update.route_placeholder", locale = locale),
-            ),
         ] {
             let text = text.into_owned();
             input.update(cx, |input, cx| input.set_placeholder(text, cx));
         }
     }
 
-    /// The command lines and the download route follow the settings changed elsewhere (a
+    /// The command lines follow the settings changed elsewhere (a
     /// reset, its undo, an import), while they don't have the keyboard.
     pub(super) fn sync_text_boxes(&mut self, window: &Window, cx: &mut Context<Self>) {
-        let (copy, preview, switch, route) = {
+        let (copy, preview, switch) = {
             let s = &SettingsStore::global(cx).read(cx).settings;
             (
                 s.external_copy.clone(),
                 s.external_preview.clone(),
                 s.external_preview_switch.clone(),
-                s.update_route.clone(),
             )
         };
         for (input, text) in [
             (self.copy_input.clone(), copy),
             (self.preview_input.clone(), preview),
             (self.switch_input.clone(), switch),
-            (self.route_input.clone(), route),
         ] {
             if input.focus_handle(cx).is_focused(window) {
                 continue;
