@@ -11,6 +11,21 @@ an update source need a one-time replacement with a GitLab build. Existing updat
 respected. Choose Stable or Nightly in Settings → About. Switching to Stable while
 ahead of it waits for a newer stable release.
 
+## Permanent installer links
+
+These links return the latest published installer for the selected channel and architecture.
+A link returns 404 until its first publication. Intel Macs need a separate x86_64 build.
+The publisher uploads the verified installer after the signed feed and checks an anonymous download byte for byte.
+Allow repeated file uploads to the Generic package `installers` version `1.0.0`.
+Automatic updates continue to use signed feeds and versioned downloads.
+
+| Platform | Stable | Nightly |
+| --- | --- | --- |
+| Windows x64 | [Arke-Setup.exe](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/stable/windows-x64/Arke-Setup.exe) | [Arke-Setup.exe](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/nightly/windows-x64/Arke-Setup.exe) |
+| Windows ARM64 | [Arke-Setup.exe](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/stable/windows-arm64/Arke-Setup.exe) | [Arke-Setup.exe](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/nightly/windows-arm64/Arke-Setup.exe) |
+| macOS Apple Silicon | [Arke.dmg](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/stable/macos-arm64/Arke.dmg) | [Arke.dmg](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/nightly/macos-arm64/Arke.dmg) |
+| macOS Intel | [Arke.dmg](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/stable/macos-x86_64/Arke.dmg) | [Arke.dmg](https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/nightly/macos-x86_64/Arke.dmg) |
+
 ## WinRust
 
 Arke works independently. The WinRust Windows watcher can also ask a per-user

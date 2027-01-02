@@ -73,17 +73,26 @@ fn signed(
     Ok(sig.to_string())
 }
 
-fn check_previous(pk: &PublicKey, feed: &str, name: &str, version: &str, build: u64) -> Result<()> {
+fn installer_path(kind: &str, arch: &str) -> String {
+    format!("installers/1.0.0/latest/{kind}/windows-{arch}/Arke-Setup.exe")
+}
+
+fn verified_line<'a>(pk: &PublicKey, feed: &'a str, name: &str) -> Result<&'a str> {
     let (line, signature) = feed.split_once('\n').context("Missing feed signature")?;
     let sig = SignatureBox::from_string(signature)?;
     minisign::verify(pk, &sig, Cursor::new(line), true, false, false)?;
-    let mut fields = line.split(' ');
-    let old = fields.next().context("Missing version")?;
-    let previous = fields.next().context("Missing build")?.parse::<u64>()?;
+    let old = line.split(' ').next().context("Missing version")?;
     ensure!(
         sig.trusted_comment()? == trusted_comment(name, old),
         "Wrong feed"
     );
+    Ok(line)
+}
+
+fn check_previous(line: &str, version: &str, build: u64) -> Result<()> {
+    let mut fields = line.split(' ');
+    let old = fields.next().context("Missing version")?;
+    let previous = fields.next().context("Missing build")?.parse::<u64>()?;
     let core = |v: &str| parse_triple(v.split('-').next().unwrap_or_default());
     let newer = if version.contains("-nightly.") {
         build > previous && core(version)? >= core(old)?
@@ -200,29 +209,34 @@ pub(super) fn publish(arch: &str) -> Result<()> {
     validate(&setup, 0x14c, &format!("Arke setup {arch} {version}"))?;
     let package = format!("arke-windows-{kind}-{arch}");
     let latest = format!("{package}-feed/1.0.0/latest.txt");
-    if let Some(previous) = request(&latest, None)? {
-        check_previous(
-            &pk,
-            std::str::from_utf8(&previous)?,
-            &package,
-            &version,
-            build,
-        )?;
-    }
+    let installer = installer_path(kind, arch);
     let line = format!("{version} {build} {} {}", portable.len(), setup.len());
-    for (extra, bytes) in [("", portable), ("-setup", setup)] {
+    if let Some(previous) = request(&latest, None)? {
+        let old = verified_line(&pk, std::str::from_utf8(&previous)?, &package)?;
+        // Retry only the last upload when the verified feed already points to this build.
+        if old == line && request(&installer, None)?.as_deref() != Some(&setup) {
+            let path = format!("{package}/0.0.{build}/arke-{version}{suffix}-setup.exe");
+            ensure!(
+                request(&path, None)?.as_deref() == Some(&setup),
+                "Setup changed"
+            );
+            return put(&installer, &setup);
+        }
+        check_previous(old, &version, build)?;
+    }
+    for (extra, bytes) in [("", &portable), ("-setup", &setup)] {
         let asset = format!("arke-{version}{suffix}{extra}.exe");
         let path = format!("{package}/0.0.{build}/{asset}");
-        let signature = signed(&pk, &sk, &bytes, &asset, &version)?;
+        let signature = signed(&pk, &sk, bytes, &asset, &version)?;
         if let Some(previous) = request(&path, None)? {
-            ensure!(previous == bytes, "Refusing to replace {asset}");
+            ensure!(&previous == bytes, "Refusing to replace {asset}");
         } else {
-            put(&path, &bytes)?;
+            put(&path, bytes)?;
         }
         let sig_path = format!("{path}.minisig");
         if let Some(previous) = request(&sig_path, None)? {
             let sig = SignatureBox::from_string(std::str::from_utf8(&previous)?)?;
-            minisign::verify(&pk, &sig, Cursor::new(&bytes), true, false, false)?;
+            minisign::verify(&pk, &sig, Cursor::new(bytes), true, false, false)?;
             ensure!(
                 sig.trusted_comment()? == trusted_comment(&asset, &version),
                 "Wrong signature"
@@ -233,7 +247,8 @@ pub(super) fn publish(arch: &str) -> Result<()> {
     }
     let signature = signed(&pk, &sk, line.as_bytes(), &package, &version)?;
     put(&latest, format!("{line}\n{signature}").as_bytes())?;
-    println!("Published {package} {version}");
+    put(&installer, &setup)?;
+    println!("Published {package} {version} and {installer}");
     Ok(())
 }
 
@@ -253,12 +268,26 @@ mod tests {
             let line = format!("{old} 9 123 90");
             let signature = signed(&pk, &sk, line.as_bytes(), &name, old).unwrap();
             let feed = format!("{line}\n{signature}");
-            check_previous(&pk, &feed, &name, next, 10).unwrap();
-            assert!(check_previous(&pk, &feed, &name, old, 9).is_err());
-            assert!(check_previous(&pk, &feed, &name, "0.14.0", 11).is_err());
-            assert!(check_previous(&pk, &feed.replace("123", "124"), &name, next, 10).is_err());
-            assert!(check_previous(&pk, &feed, &name.replace("arm64", "x64"), next, 10).is_err());
+            let previous = verified_line(&pk, &feed, &name).unwrap();
+            assert_eq!(previous, line);
+            check_previous(previous, next, 10).unwrap();
+            assert!(check_previous(previous, old, 9).is_err());
+            assert!(check_previous(previous, "0.14.0", 11).is_err());
+            assert!(verified_line(&pk, &feed.replace("123", "124"), &name).is_err());
+            assert!(verified_line(&pk, &feed, &name.replace("arm64", "x64")).is_err());
         }
+    }
+
+    #[test]
+    fn stable_installer_paths_are_independent_of_the_build() {
+        assert_eq!(
+            installer_path("stable", "x64"),
+            "installers/1.0.0/latest/stable/windows-x64/Arke-Setup.exe"
+        );
+        assert_eq!(
+            installer_path("nightly", "arm64"),
+            "installers/1.0.0/latest/nightly/windows-arm64/Arke-Setup.exe"
+        );
     }
 
     #[test]

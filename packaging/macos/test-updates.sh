@@ -99,18 +99,26 @@ reject() {
         exit 1
     fi
     cmp "$work/current.xml" "$current"
+    cmp "$work/current.dmg" "$nightly"
+    [[ ! -e $stable ]]
 }
+latest="$registry/installers/1.0.0/latest"
+nightly="$latest/nightly/macos-$arch/Arke.dmg"
+stable="$latest/stable/macos-$arch/Arke.dmg"
 fixture 100
 packaging/macos/publish.sh "$work/stage" "$work/dist"
-[[ ! -e $current ]]
+[[ ! -e $current && ! -e $latest ]]
 fixture 101
 publish
 cmp "$work/dist/$image" "$registry/$package/0.0.101/$image"
+cmp "$work/dist/$image" "$nightly"
 fixture 102
 cp "$feed" "$work/current.xml"
 publish
 cmp "$work/current.xml" "$current"
 cmp "$work/dist/$image" "$registry/$package/0.0.102/$image"
+cmp "$work/dist/$image" "$nightly"
+cp "$nightly" "$work/current.dmg"
 fixture 101
 reject
 fixture 102
@@ -135,4 +143,6 @@ fixture 109
 publish
 cmp "$work/dist/appcast.xml" "$registry/$package-feed/1.0.0/appcast.xml"
 cmp "$work/current.xml" "$current"
+cmp "$work/dist/$image" "$stable"
+cmp "$work/current.dmg" "$nightly"
 echo "Sparkle registry publication tests passed"
