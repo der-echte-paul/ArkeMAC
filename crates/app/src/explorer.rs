@@ -1382,6 +1382,13 @@ pub(crate) struct DisplayPrefs {
     pub(crate) bar: crate::layout::Bar,
 }
 
+/// Settings may have loaded before the first pane subscribed to changes. Apply them
+/// before listing a folder or deciding whether a listing started ahead is still valid.
+fn apply_hidden_rules(settings: &crate::settings::Settings) -> u32 {
+    arke_core::entry::set_hidden_rules(settings.hide_dotfiles, settings.show_protected);
+    arke_core::entry::hidden_rules_version()
+}
+
 impl DisplayPrefs {
     fn new(settings: &crate::settings::Settings) -> Self {
         Self {
@@ -1395,7 +1402,7 @@ impl DisplayPrefs {
             place_names: settings.place_names.clone(),
             language: crate::settings::Language::System,
             show_hidden: settings.show_hidden,
-            hidden_rules: arke_core::entry::hidden_rules_version(),
+            hidden_rules: apply_hidden_rules(settings),
             density: settings.density,
             preview_pane: settings.preview_pane,
             search_in_path: top_bar::tabs_in_title_bar_of(settings),
@@ -1799,7 +1806,7 @@ impl Explorer {
     fn on_settings_changed(&mut self, settings: Entity<SettingsStore>, cx: &mut Context<Self>) {
         // Every pane of every window runs this at each change: what it needs is read from the
         // shared settings, which are not copied (only the names map, when it changed).
-        let (bar, group, language, remember_views, defaults, show_hidden, hidden_rules) = {
+        let (bar, group, language, remember_views, defaults, show_hidden, rules) = {
             let settings = &settings.read(cx).settings;
             // Saved SFTP locations may sign in with a key file (settings load after startup).
             for place in &settings.remote_places {
@@ -1825,7 +1832,7 @@ impl Explorer {
                     settings.default_icon_size,
                 ),
                 settings.show_hidden,
-                (settings.hide_dotfiles, settings.show_protected),
+                apply_hidden_rules(settings),
             )
         };
         if !crate::tags::on(cx) {
@@ -1889,10 +1896,6 @@ impl Explorer {
                 }
             }
         }
-        // Hidden rules (dotfiles, protected system files) live in core; set them and check whether
-        // they changed.
-        arke_core::entry::set_hidden_rules(hidden_rules.0, hidden_rules.1);
-        let rules = arke_core::entry::hidden_rules_version();
         // Showing hidden items applies to all tabs (global, like Explorer).
         if show_hidden != self.display.show_hidden || rules != self.display.hidden_rules {
             self.display.hidden_rules = rules;

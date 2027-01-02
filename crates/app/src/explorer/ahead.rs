@@ -18,9 +18,9 @@ use gpui::{App, Context, Global};
 use parking_lot::Mutex;
 
 use super::folder_view::opening_options;
-use super::{Explorer, Services, spawn_thread};
+use super::{Explorer, Services, apply_hidden_rules, spawn_thread};
 use crate::folder_views::{self, FolderViewStore};
-use crate::settings::{self, Settings, SettingsStore};
+use crate::settings::{self, SettingsStore};
 
 /// The listing started for the window being opened, until its pane takes it.
 struct OpeningList(Option<ListAhead>);
@@ -32,12 +32,6 @@ fn on_this_pc(path: &Path) -> bool {
     !arke_core::site::off_disk(path)
         && !arke_core::path::is_unc(path)
         && !arke_core::fs::old_listing()
-}
-
-/// Dotfiles and protected system files are hidden as `settings` say. A pane sets this when the
-/// settings change, so the first listing of a start went by the defaults.
-fn apply_hidden_rules(settings: &Settings) {
-    arke_core::entry::set_hidden_rules(settings.hide_dotfiles, settings.show_protected);
 }
 
 /// A window is about to open on `path`: starts listing it, unless that is under way already.

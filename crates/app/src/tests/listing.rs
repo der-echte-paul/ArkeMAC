@@ -363,6 +363,35 @@ fn sorting_happens_in_background_and_keeps_selection(cx: &mut TestAppContext) {
     });
 }
 
+/// A restored tab can open after settings have loaded, without a listing started ahead.
+#[gpui::test]
+fn dotfiles_on_startup_and_after_watcher_changes(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    let folder = Path::new("/photos");
+    fs.insert_dir(folder, vec![file(".note", 1), file("a.jpg", 1)]);
+    cx.update(|cx| {
+        crate::settings::SettingsStore::global(cx).update(cx, |store, cx| {
+            store.settings.hide_dotfiles = true;
+            store.mark_loaded(cx);
+        });
+    });
+    let (view, cx) = setup(cx, Arc::clone(&fs), Arc::default(), "/photos");
+    wait_until(cx, &view, "first listing", loaded("/photos"));
+    assert_eq!(view.read_with(cx, |v, _| names(v)), ["a.jpg"]);
+
+    wait_watcher(&fs, folder);
+    fs.add_file(folder, ".photoview.db", 1);
+    fs.add_file(folder, "b.jpg", 1);
+    fs.emit_changed(folder, &[".photoview.db", "b.jpg"]);
+    wait_until(cx, &view, "new photo", |v| {
+        names(v).iter().any(|n| n == "b.jpg")
+    });
+    assert_eq!(view.read_with(cx, |v, _| names(v)), ["a.jpg", "b.jpg"]);
+
+    kit::change(cx, |s| s.show_hidden = true);
+    wait_until(cx, &view, "hidden files shown", |v| names(v).len() == 4);
+}
+
 #[gpui::test]
 fn watcher_changes_update_list_incrementally(cx: &mut TestAppContext) {
     let fs = FakeFs::new();
