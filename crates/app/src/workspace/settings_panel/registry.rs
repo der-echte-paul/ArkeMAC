@@ -105,7 +105,7 @@ pub(super) const PAGES: &[PageDef] = &[
     PageDef {
         id: PageId::Shortcuts,
         title: "settings.shortcuts",
-        icon: Icon::Bolt,
+        icon: Icon::Keyboard,
     },
     PageDef {
         id: PageId::Integration,

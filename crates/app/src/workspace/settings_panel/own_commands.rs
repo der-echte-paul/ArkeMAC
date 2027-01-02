@@ -200,10 +200,10 @@ pub(super) fn draw(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement 
 /// One command: its program's icon, its name over its command line, and Edit and Remove.
 fn command_row(command: &CustomCommand, cx: &mut Context<SettingsPanel>) -> AnyElement {
     let icon = match crate::menu_pin_looks::icon(command.key()) {
-        Some(icon) => row_icon(Icon::Bolt, theme::clear())
+        Some(icon) => super::rows::row_icon_in(Icon::Bolt, theme::clear())
             .relative()
             .child(img(icon.shown()).absolute().size(theme::icon())),
-        None => row_icon(Icon::Bolt, theme::text_muted()),
+        None => row_icon(Icon::Bolt),
     };
     let (edit, gone) = (command.id.clone(), command.id.clone());
     let button = |id: &str, label: String| {
@@ -269,7 +269,7 @@ fn add_row(own: &OwnCommands, cx: &mut Context<SettingsPanel>) -> AnyElement {
         .flex()
         .items_center()
         .gap(theme::s_16())
-        .child(row_icon(Icon::Plus, theme::text_muted()))
+        .child(row_icon(Icon::Plus))
         .child(row_text(
             t!("owncmd.add").into_owned().into(),
             Some(row_desc(t!("owncmd.add_desc"))),
@@ -298,7 +298,7 @@ fn undo_row(gone: &Removed, own: &OwnCommands, cx: &mut Context<SettingsPanel>) 
         .flex()
         .items_center()
         .gap(theme::s_16())
-        .child(row_icon(Icon::Trash, theme::text_muted()))
+        .child(row_icon(Icon::Trash))
         .child(
             div()
                 .flex_1()

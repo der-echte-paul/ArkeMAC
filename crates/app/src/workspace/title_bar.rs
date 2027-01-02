@@ -111,7 +111,11 @@ impl Workspace {
                 gpui::svg()
                     .path(icon.path())
                     .size(theme::icon())
-                    .text_color(theme::text_muted()),
+                    .text_color(if icon == Icon::Settings {
+                        theme::signal()
+                    } else {
+                        theme::text_muted()
+                    }),
             )
             .child(div().font_weight(theme::FW_STRONG).child(name))
             .into_any_element();

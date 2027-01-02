@@ -158,6 +158,7 @@ icons![
     // Menu check mark
     Check => "check",
     Settings => "settings",
+    Keyboard => "keyboard",
     Menu => "menu",
     Sidebar => "sidebar",
     // Settings card icons

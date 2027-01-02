@@ -16,8 +16,8 @@ use gpui::{AnyElement, App, ClickEvent, Context, SharedString, div, prelude::*};
 
 use super::exclude_box::exclude;
 use super::rows::{
-    card, card_min_h, choice, needs, readable, row, row_control, row_desc, row_icon, row_path_text,
-    set, sub_row_with, switch, text_button, two_controls,
+    card, card_min_h, choice, needs, readable, row, row_control, row_desc, row_icon_in,
+    row_path_text, set, sub_row_with, switch, text_button, two_controls,
 };
 use super::{Page, SettingsPanel};
 use crate::assets::Icon;
@@ -947,12 +947,12 @@ fn network_row(
         .when(a11y, |d| {
             d.child(crate::a11y::described_scope(title.clone(), spoken))
         })
-        .child(row_icon(
+        .child(row_icon_in(
             icon,
             if dimmed {
                 theme::text_disabled()
             } else {
-                theme::text_muted()
+                super::rows::icon_color(icon)
             },
         ))
         .child(

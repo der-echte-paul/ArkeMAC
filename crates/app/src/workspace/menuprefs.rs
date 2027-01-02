@@ -237,10 +237,7 @@ fn open_with_card(
             .flex()
             .items_end()
             .gap(theme::s_16())
-            .child(beside_field(div()).child(super::settings_panel::row_icon(
-                Icon::Plus,
-                theme::text_muted(),
-            )))
+            .child(beside_field(div()).child(super::settings_panel::row_icon(Icon::Plus)))
             .child(super::settings_panel::row_text(
                 t!("openwith.add").into_owned().into(),
                 Some(field),
@@ -261,7 +258,7 @@ fn open_with_card(
 
 /// One app row in the settings row format: icon, name plus path, control on the right.
 fn app_row(name: String, path: Option<String>, control: AnyElement) -> AnyElement {
-    let icon = super::settings_panel::row_icon(Icon::OpenWith, theme::text_muted());
+    let icon = super::settings_panel::row_icon(Icon::OpenWith);
     div()
         .min_h(super::settings_panel::card_min_h())
         .px(theme::s_16())

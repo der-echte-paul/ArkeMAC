@@ -279,7 +279,7 @@ pub(super) fn row_with(
         .items_center()
         .gap(theme::s_16());
     let row = read_row(row, &title, spoken, |row| {
-        row.child(row_icon(icon, theme::text_muted()))
+        row.child(row_icon(icon))
             .child(text_column(title.clone(), desc))
             .children(reset)
             .child(row_control(control))
@@ -343,8 +343,30 @@ pub(super) fn two_controls(
         .into_any_element()
 }
 
+/// Keep a category's color in the compact navigation, search results and cards.
+/// The palette follows the light and dark themes. Status and disabled icons
+/// supply their own color instead.
+pub(super) fn icon_color(icon: Icon) -> gpui::Rgba {
+    use arke_core::tags::TagColor;
+
+    theme::tag(match icon {
+        Icon::Theme | Icon::Accent | Icon::Font | Icon::Tag => TagColor::Purple,
+        Icon::Folder | Icon::Subfolders | Icon::OpenWith | Icon::Zip => TagColor::Orange,
+        Icon::Bolt | Icon::Copy | Icon::CopyPath | Icon::Plus | Icon::Update => TagColor::Green,
+        Icon::Globe | Icon::Lock | Icon::NetDrive | Icon::Sidebar => TagColor::Teal,
+        Icon::Drive | Icon::WindowStart => TagColor::Gray,
+        Icon::Image | Icon::Preview | Icon::Trash => TagColor::Red,
+        Icon::Menu | Icon::TabsSide | Icon::TabsTop | Icon::Tray => TagColor::Custom(0x5856d6),
+        _ => TagColor::Blue,
+    })
+}
+
+pub(in crate::workspace) fn row_icon(icon: Icon) -> gpui::Div {
+    row_icon_in(icon, icon_color(icon))
+}
+
 /// Icon centered in the fixed icon column.
-pub(in crate::workspace) fn row_icon(icon: Icon, color: gpui::Rgba) -> gpui::Div {
+pub(super) fn row_icon_in(icon: Icon, color: gpui::Rgba) -> gpui::Div {
     div()
         .w(icon_col())
         .flex_none()
@@ -870,7 +892,7 @@ pub(in crate::workspace) fn expander_spoken(
                 .cursor_pointer()
                 .hover(|s| s.bg(theme::wash()))
                 .children(words)
-                .child(row_icon(icon, theme::text_muted()))
+                .child(row_icon(icon))
                 .child(text_column(title, Some(plain_desc(desc))))
                 .children(reset)
                 .child(row_control(summary))

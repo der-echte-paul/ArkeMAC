@@ -443,7 +443,7 @@ fn hit_row(
         .cursor_pointer()
         .when(on, |d| d.bg(theme::list_selection(true)))
         .when(!on, |d| d.hover(|s| s.bg(theme::wash())))
-        .child(super::row_icon(icon, theme::text_muted()))
+        .child(super::row_icon(icon))
         .child(div().flex_1().min_w_0().truncate().child(title))
         .when(!hit.whole_page, |d| {
             d.child(

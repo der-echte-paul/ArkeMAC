@@ -473,11 +473,7 @@ fn nav_category(
                 .path(def.icon.path())
                 .flex_none()
                 .size(theme::icon())
-                .text_color(if on {
-                    theme::text()
-                } else {
-                    theme::text_subtle()
-                }),
+                .text_color(rows::icon_color(def.icon)),
         )
         .when(!compact, |d| {
             d.child(
