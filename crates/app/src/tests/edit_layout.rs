@@ -194,6 +194,9 @@ fn done_keeps_the_changes_and_esc_puts_them_back(cx: &mut TestAppContext) {
 #[gpui::test]
 fn the_shelf_goes_where_it_is_let_go(cx: &mut TestAppContext) {
     let (_ws, _view, cx) = open(cx);
+    change(cx, |st| {
+        crate::layout::move_foot(st, Item::RecycleBin, true);
+    });
     edit(cx);
     assert!(drawn(cx, "layout-piece-shelf"), "the Shelf has its handle");
     hold(cx, "layout-piece-shelf", "layout-piece-this_pc");

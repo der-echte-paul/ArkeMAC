@@ -203,6 +203,9 @@ fn a_hidden_button_comes_back_from_show_hidden_items(cx: &mut TestAppContext) {
 #[gpui::test]
 fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
     let (ws, _view, cx) = open(cx);
+    let original = current(cx);
+    let foot = crate::layout::foot(&original);
+    let count = crate::layout::sections(&original).len();
     let cursor =
         |cx: &mut VisualTestContext| ws.update(cx, |ws, cx| ws.sidebar().read(cx).cursor());
     let walk_to = |cx: &mut VisualTestContext, row: &str| {
@@ -228,17 +231,21 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
             "home",
             "this_pc",
             "favorites",
+            #[cfg(not(target_os = "macos"))]
             "recycle_bin",
             "shelf",
+            #[cfg(target_os = "macos")]
+            "recycle_bin",
             "network",
             "tabs"
         ]
     );
     assert_eq!(cursor(cx).as_deref(), Some("section-this-pc-header"));
 
-    // The Shelf and the Recycle Bin, in the bottom row, aren't among them.
-    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 1, 5)));
-    assert!(drawn(cx, "sidebar-foot") && current(cx).sidebar_foot.is_none());
+    // Items in the bottom row stay there and aren't counted.
+    assert!(told(cx, &crate::layout::moved_text(Item::ThisPc, 1, count)));
+    assert!(drawn(cx, "sidebar-foot"));
+    assert_eq!(crate::layout::foot(&current(cx)), foot);
     // Back down: the built-in order again, nothing stored.
     cx.simulate_keystrokes("alt-shift-down");
     settle(cx);
@@ -256,14 +263,20 @@ fn shift_alt_moves_a_sidebar_section_and_says_where(cx: &mut TestAppContext) {
         [
             "home",
             "favorites",
+            #[cfg(not(target_os = "macos"))]
             "recycle_bin",
             "shelf",
             "this_pc",
+            #[cfg(target_os = "macos")]
+            "recycle_bin",
             "tabs",
             "network"
         ]
     );
-    assert!(told(cx, &crate::layout::moved_text(Item::Tabs, 3, 5)));
+    assert!(told(
+        cx,
+        &crate::layout::moved_text(Item::Tabs, count - 2, count)
+    ));
     assert!(drawn(cx, "sidebar-places-below"));
     assert!(bounds(cx, "network-header").top() > bounds(cx, "tabs-header").top());
     // Right under the tabs, with the free room below it (#1091).

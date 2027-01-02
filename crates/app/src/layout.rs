@@ -145,9 +145,13 @@ impl Region {
             Self::Sidebar => &[
                 Item::Home,
                 Item::Favorites,
+                #[cfg(not(target_os = "macos"))]
                 Item::RecycleBin,
                 Item::Shelf,
                 Item::ThisPc,
+                // Finder lists Trash after the volumes. Keep it movable like any other section.
+                #[cfg(target_os = "macos")]
+                Item::RecycleBin,
                 Item::Network,
                 Item::Tabs,
             ],
@@ -1038,11 +1042,14 @@ mod tests {
         assert_eq!(Item::of_button("row-more"), None);
     }
 
-    /// The Shelf and the Recycle Bin are in the sidebar's bottom row unless the user had put them
-    /// somewhere else; moving another section leaves them where they are.
+    /// With both items in the bottom row, moving another section leaves them where they are.
     #[test]
     fn the_shelf_and_the_bin_go_to_the_bottom_row() {
         let mut s = Settings::default();
+        if cfg!(target_os = "macos") {
+            assert_eq!(foot(&s), [Item::Shelf]);
+            assert!(move_foot(&mut s, Item::RecycleBin, true));
+        }
         assert_eq!(foot(&s), [Item::Shelf, Item::RecycleBin]);
         assert!(!sections(&s).iter().any(|i| fits_foot(*i)));
         // The favorites moved past This PC: the two stay in the row.
@@ -1075,7 +1082,7 @@ mod tests {
         move_foot(&mut s, Item::RecycleBin, false);
         let moved = reset(&mut s, Area::Sidebar);
         assert!(is_builtin(Area::Sidebar, &s));
-        assert_eq!(foot(&s), [Item::Shelf, Item::RecycleBin]);
+        assert_eq!(foot(&s), foot(&Settings::default()));
         moved.restore(&mut s);
         assert_eq!(foot(&s), [Item::Shelf]);
         // Arranged before there was a bottom row: the bin the user moved to the end stays there
@@ -1109,18 +1116,9 @@ mod tests {
         // Home, Favorites, the Recycle Bin, the Shelf, the Windows folders and This PC weren't
         // named: Home goes first (nothing before it), the others after the one before them in
         // the built-in order (as an order stored before 0.13 brings the new sections in).
-        assert_eq!(
-            keys(&order(Region::Sidebar, &s)),
-            [
-                "home",
-                "favorites",
-                "recycle_bin",
-                "shelf",
-                "this_pc",
-                "tabs",
-                "network"
-            ]
-        );
+        let mut expected = keys(Region::Sidebar.items());
+        expected.swap(5, 6);
+        assert_eq!(keys(&order(Region::Sidebar, &s)), expected);
         // The pane bar's two segments are one stored list, each ordered by its own keys.
         let s = Settings {
             pane_bar_order: vec![

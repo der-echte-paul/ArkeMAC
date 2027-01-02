@@ -44,7 +44,11 @@ fn window_on(
     let first = ws.update(cx, |ws, _| ws.active_view().clone());
     wait_until(cx, &first, "load", loaded(r"C:\w"));
     cx.simulate_resize(size(px(1300.), px(800.)));
-    change(cx, move |st| st.tab_layout = layout);
+    change(cx, move |st| {
+        st.tab_layout = layout;
+        // Exercise the full bottom row even on macOS, where Trash starts in the list.
+        crate::layout::move_foot(st, crate::layout::Item::RecycleBin, true);
+    });
     (ws, cx)
 }
 

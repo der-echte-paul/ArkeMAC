@@ -925,11 +925,46 @@ fn the_recycle_bin_comes_back_from_the_sidebars_menu(cx: &mut TestAppContext) {
     assert!(drawn(cx, "open-recycle"));
 }
 
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_trash_follows_the_volumes_and_opens_the_bin(cx: &mut TestAppContext) {
+    let fs = FakeFs::new();
+    fs.insert_dir("/start", vec![file("item", 1)]);
+    let shell = Arc::new(FakeShell::default());
+    shell.extra_places.lock().push(Place {
+        path: "/Volumes/Tools".into(),
+        label: "Tools".into(),
+        kind: PlaceKind::Drive {
+            remote: false,
+            space: None,
+        },
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, "/start");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "volume", |v| v.places.len() == 2);
+    cx.simulate_resize(gpui::size(px(1200.), px(900.)));
+    refresh(cx);
+    let trash = bounds(cx, "open-recycle");
+    assert!(trash.top() >= bounds(cx, "sidebar Tools").bottom());
+    assert!(trash.bottom() <= bounds(cx, "network-header").top());
+    assert!(bounds(cx, "recycle-icon").left() > bounds(cx, "this-pc-header-icon").left());
+    click_drawn(cx, "this-pc-header");
+    refresh(cx);
+    assert!(!drawn(cx, "open-recycle"));
+    click_drawn(cx, "this-pc-header");
+    come_to_rest(cx);
+    click_drawn(cx, "open-recycle");
+    assert!(ws.update(cx, |ws, _| ws.recycle_for_test()).is_some());
+}
+
 /// The Recycle Bin and the Shelf, moved up into the list, have their icon where the headings' are; under the favorites' list they line up with the folders' (#1028).
 #[gpui::test]
 fn the_recycle_bin_and_the_shelf_line_up_with_the_other_rows(cx: &mut TestAppContext) {
     let (_ws, cx) = window(cx);
     change(cx, |st| {
+        st.sidebar_order = ["home", "favorites", "recycle_bin", "shelf", "this_pc"]
+            .map(String::from)
+            .to_vec();
         st.sidebar_foot = Some(Vec::new());
         st.set_hidden(SidebarSection::Favorites, true);
     });

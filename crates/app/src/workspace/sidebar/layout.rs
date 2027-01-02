@@ -358,15 +358,17 @@ impl Sidebar {
                     pins_end = Some(items.len());
                 }
                 Item::RecycleBin => {
+                    // Next to the Mac's volumes, Trash lines up and folds with them.
+                    let under_mac = cfg!(target_os = "macos") && last == Some(Item::ThisPc);
                     if recycle_hidden {
                         if editing {
                             items.push(hidden_section_row(Item::RecycleBin));
                         }
-                    } else {
+                    } else if !under_mac || !this_pc_collapsed {
                         if rule {
                             items.push(section_rule("open-recycle"));
                         }
-                        items.push(self.render_recycle_section(indented, cx));
+                        items.push(self.render_recycle_section(indented || under_mac, cx));
                     }
                 }
                 // The Shelf's rows (#323, #1028).
