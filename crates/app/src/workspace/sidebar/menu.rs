@@ -26,6 +26,8 @@ use crate::explorer::{
     MenuUp, access_key_text, access_text, assign_access, fixed_by_path, glyph_for, submenu_chevron,
 };
 use crate::keynav::step_around;
+#[cfg(any(windows, test))]
+use crate::mapped_drives::{Action as DriveAction, Mapping};
 use crate::settings::{FAVORITES_MAX, Settings, SettingsStore};
 use crate::shell::{Access, Place, PlaceKind};
 use crate::theme::{self, UiFont as _};
@@ -93,6 +95,10 @@ pub(super) const fn place_entry(action: &SidebarAction) -> Option<&'static str> 
             "rename_place"
         }
         A::HidePlace(_) => "hide_place",
+        #[cfg(any(windows, test))]
+        A::MappedDrive(_, DriveAction::Disconnect | DriveAction::Reconnect) => "disconnect",
+        #[cfg(any(windows, test))]
+        A::MappedDrive(_, DriveAction::Remove | DriveAction::Forget) => "forget",
         A::DisconnectDrive(_) => "disconnect",
         A::EjectDrive(_) => "eject",
         A::FormatDrive(_) => "format",
@@ -150,6 +156,8 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::DiskCleanup(_) | A::EmptyRecycleBin | A::DeleteWorkspace(_) | A::DeleteUnsavedTabs => {
             Icon::Trash
         }
+        #[cfg(any(windows, test))]
+        A::MappedDrive(_, action) => action.icon(),
         A::DisconnectDrive(_) => Icon::Power,
         #[cfg(target_os = "macos")]
         A::SaveSmb(_) => Icon::Plus,
@@ -268,6 +276,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::ToggleSearchNetwork(_) => "search_net",
         #[cfg(target_os = "macos")]
         A::SaveSmb(_) => return None,
+        #[cfg(any(windows, test))]
+        A::MappedDrive(_, _) => return None,
         A::ForgetShare(_) | A::ForgetRemote(_) => "forget",
         A::RequireSecure(_) => "secure",
         A::OpenTerminal(_) => "terminal",
@@ -402,6 +412,8 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
         #[cfg(target_os = "macos")]
         A::SaveSmb(_) => 2,
+        #[cfg(any(windows, test))]
+        A::MappedDrive(_, _) => 2,
         A::DisconnectDrive(_)
         | A::EjectDrive(_)
         | A::FormatDrive(_)
@@ -856,7 +868,41 @@ impl Workspace {
             let drive = matches!(kind, Some(PlaceKind::Drive { remote: false, .. }));
             let net_place = shares.iter().any(|p| p == path);
             let location = mapped && crate::place_names::is_network_location(path);
-            if mapped && !location {
+            #[cfg(any(windows, test))]
+            let mapping = if mapped && !location {
+                crate::drive_looks::mapping(path).map(|d| (d, false))
+            } else {
+                Mapping::missing_at(store.read(cx), places, path).map(|d| (d, true))
+            };
+            #[cfg(any(windows, test))]
+            if let Some((mapping, missing)) = &mapping {
+                let command = |action| SidebarAction::MappedDrive(mapping.clone(), action);
+                if mapping.connection_action(path) == DriveAction::Reconnect {
+                    items.push(row(
+                        t!("sidebar.reconnect_drive"),
+                        command(DriveAction::Reconnect),
+                    ));
+                } else {
+                    items.push(row(
+                        t!("sidebar.disconnect_drive"),
+                        command(DriveAction::Disconnect),
+                    ));
+                }
+                if !mapping.saved(settings) {
+                    items.push(row(t!("sidebar.save_share"), command(DriveAction::Save)));
+                }
+                let removal = if *missing {
+                    DriveAction::Forget
+                } else {
+                    DriveAction::Remove
+                };
+                items.push(row(t!("sidebar.remove_drive"), command(removal)));
+            }
+            #[cfg(any(windows, test))]
+            let managed = mapping.is_some();
+            #[cfg(not(any(windows, test)))]
+            let managed = false;
+            if mapped && !location && !managed {
                 items.push(row(
                     t!("sidebar.disconnect_drive"),
                     SidebarAction::DisconnectDrive(place.clone()),
@@ -901,7 +947,7 @@ impl Workspace {
                     SidebarAction::ToggleSearchNetwork(place.clone()),
                 ));
             }
-            if net_place || location {
+            if (net_place || location) && !managed {
                 items.push(row(
                     t!("sidebar.forget_share"),
                     SidebarAction::ForgetShare(place.clone()),

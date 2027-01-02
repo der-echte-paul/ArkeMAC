@@ -1487,6 +1487,24 @@ sidebar.disconnect_drive:
   uk: Відключити мережевий диск
   sk: Odpojiť sieťovú jednotku
   cs: Odpojit síťovou jednotku
+sidebar.remove_drive:
+  en: Permanently remove network drive
+  zh-TW: 永久移除網路磁碟機
+  zh-CN: 永久移除网络驱动器
+  de: Netzlaufwerk dauerhaft entfernen
+  es: Quitar la unidad de red permanentemente
+  pt-BR: Remover unidade de rede permanentemente
+  ja: ネットワーク ドライブを完全に削除
+  ru: Удалить сетевой диск навсегда
+  fr: Supprimer définitivement le lecteur réseau
+  ko: 네트워크 드라이브 영구 제거
+  th: เอาไดรฟ์เครือข่ายออกอย่างถาวร
+  vi: Xóa vĩnh viễn ổ đĩa mạng
+  it: Rimuovi definitivamente unità di rete
+  pl: Usuń dysk sieciowy na stałe
+  uk: Назавжди видалити мережевий диск
+  sk: Natrvalo odstrániť sieťovú jednotku
+  cs: Trvale odebrat síťovou jednotku
 sidebar.reconnect_drive:
   en: Reconnect network drive
   zh-TW: 重新連線網路磁碟機

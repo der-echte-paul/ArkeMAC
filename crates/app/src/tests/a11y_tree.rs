@@ -3001,6 +3001,7 @@ fn the_sign_in_dialog_has_the_keyboard(cx: &mut TestAppContext) {
         ws.update(cx, |ws, cx| {
             ws.open_net_dialog(
                 NetDialogKind::Login {
+                    drive: None,
                     share: PathBuf::from(r"\\server\share"),
                 },
                 None,

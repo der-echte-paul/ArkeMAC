@@ -31,6 +31,8 @@ use crate::components::{IconButton, IconButtonSize};
 use crate::explorer::drop_policy::Role;
 use crate::explorer::{DropPlace, file_icon, kind_icon, path_icon};
 use crate::folder_icon::folder_icon;
+#[cfg(any(windows, test))]
+use crate::mapped_drives::{Action as DriveAction, Mapping};
 use crate::place_names::{remote_label, share_label};
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
@@ -84,6 +86,8 @@ pub(super) struct DriveRow {
 }
 
 enum DriveButton {
+    #[cfg(any(windows, test))]
+    Mapped(Mapping, DriveAction),
     Eject,
     Disconnect,
     #[cfg(target_os = "macos")]
@@ -1322,6 +1326,15 @@ impl Sidebar {
                     });
             #[cfg(not(target_os = "macos"))]
             let drive = None;
+            #[cfg(any(windows, test))]
+            let drive = drive.or_else(|| {
+                Mapping::missing_at(SettingsStore::global(cx).read(cx), places, &path).map(
+                    |mapping| DriveRow {
+                        space: None,
+                        button: Some(DriveButton::Mapped(mapping, DriveAction::Reconnect)),
+                    },
+                )
+            });
             self.render_tree(
                 &path,
                 label,
@@ -1379,6 +1392,24 @@ impl Sidebar {
                 .as_ref()
                 .is_some_and(|view| view.read(cx).services.shell.is_ejectable(&place.path))
                 .then_some(DriveButton::Eject)
+        };
+        #[cfg(any(windows, test))]
+        let button = if remote {
+            let mapping = crate::drive_looks::mapping(&place.path).or_else(|| {
+                Mapping::missing_at(
+                    SettingsStore::try_global(cx)?.read(cx),
+                    &self.props.view.as_ref()?.read(cx).places,
+                    &place.path,
+                )
+            });
+            mapping
+                .map(|d| {
+                    let action = d.connection_action(&place.path);
+                    DriveButton::Mapped(d, action)
+                })
+                .or(button)
+        } else {
+            button
         };
         // A finished disc is always full, which is no news.
         let space = crate::drive_looks::shown_space(&place.path, space)
@@ -1640,6 +1671,12 @@ fn drive_button(
     cx: &mut Context<Sidebar>,
 ) -> impl IntoElement + use<> {
     let (id, icon, label) = match action {
+        #[cfg(any(windows, test))]
+        DriveButton::Mapped(_, DriveAction::Reconnect) => {
+            ("reconnect", Icon::Link, t!("sidebar.reconnect_drive"))
+        }
+        #[cfg(any(windows, test))]
+        DriveButton::Mapped(_, _) => ("eject", Icon::Eject, t!("sidebar.disconnect_drive")),
         DriveButton::Eject => ("eject", Icon::Eject, t!("sidebar.eject")),
         DriveButton::Disconnect => ("eject", Icon::Eject, t!("sidebar.disconnect_drive")),
         #[cfg(target_os = "macos")]
@@ -1657,6 +1694,10 @@ fn drive_button(
     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
         cx.stop_propagation();
         cx.emit(match &action {
+            #[cfg(any(windows, test))]
+            DriveButton::Mapped(mapping, action) => {
+                SidebarEvent::Action(SidebarAction::MappedDrive(mapping.clone(), *action))
+            }
             DriveButton::Eject => {
                 SidebarEvent::Action(SidebarAction::EjectDrive(path.to_path_buf()))
             }

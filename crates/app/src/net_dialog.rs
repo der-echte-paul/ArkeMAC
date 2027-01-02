@@ -65,7 +65,7 @@ pub(crate) enum MountTarget {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum NetDialogKind {
     /// Sign in to this share
-    Login { share: PathBuf },
+    Login { share: PathBuf, drive: Option<char> },
     /// A typed address or saved location. macOS handles authentication.
     #[cfg(target_os = "macos")]
     Mount {
@@ -263,7 +263,10 @@ impl NetDialog {
         let letter = match &kind {
             // Pick from the end (Z, Y, ...) like Windows does.
             NetDialogKind::Map { letters } => letters.last().copied(),
-            _ => None,
+            NetDialogKind::Login { drive, .. } => *drive,
+            NetDialogKind::RemoteLogin { .. } => None,
+            #[cfg(target_os = "macos")]
+            NetDialogKind::Mount { .. } => None,
         };
         // The first kind of location that can be added here: a shared folder only where the shell
         // connects to those (#1791).
@@ -434,7 +437,7 @@ impl NetDialog {
         match &self.kind {
             #[cfg(target_os = "macos")]
             NetDialogKind::Mount { .. } => None,
-            NetDialogKind::Login { share } => Some(share.clone()),
+            NetDialogKind::Login { share, .. } => Some(share.clone()),
             NetDialogKind::Map { .. } | NetDialogKind::RemoteLogin { .. } => {
                 let text = self.folder.read(cx).committed_text();
                 let text = text.trim().trim_matches('"').trim().replace('/', "\\");
@@ -963,7 +966,7 @@ impl NetDialog {
                 t!("net.smb_intro").into_owned(),
                 t!("net.map_ok").into_owned(),
             ),
-            NetDialogKind::Login { share } => (
+            NetDialogKind::Login { share, .. } => (
                 t!("net.login_title").into_owned(),
                 t!("net.login_intro", name = share.display()).into_owned(),
                 t!("net.login_ok").into_owned(),

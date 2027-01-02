@@ -480,6 +480,10 @@ impl Workspace {
                     cx,
                 );
             }
+            #[cfg(any(windows, test))]
+            SidebarAction::MappedDrive(drive, action) => {
+                self.mapped_drive(drive, action, window, cx);
+            }
             SidebarAction::DisconnectDrive(drive) => self.disconnect_drive(drive, cx),
             SidebarAction::EjectDrive(drive) => self.eject_drive(drive, cx),
             SidebarAction::ToggleSearchNetwork(path) => {
@@ -671,6 +675,97 @@ impl Workspace {
             actions.push(action(t!("eject.with_windows").into_owned(), true));
         }
         actions
+    }
+
+    #[cfg(any(windows, test))]
+    fn mapped_drive(
+        &mut self,
+        drive: crate::mapped_drives::Mapping,
+        action: crate::mapped_drives::Action,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        use crate::mapped_drives::Action;
+        use crate::shell::{NetError, ShellError};
+
+        let view = self.active_view().clone();
+        if matches!(action, Action::Save | Action::Forget) {
+            SettingsStore::global(cx).update(cx, |s, cx| drive.remember(s, action, cx));
+            if action == Action::Save {
+                view.update(cx, |v, cx| {
+                    v.notice.text =
+                        Some(t!("sidebar.share_saved", name = drive.label()).into_owned());
+                    cx.notify();
+                });
+            }
+            return;
+        }
+
+        let services = view.read(cx).services.clone();
+        let confirmation = (action == Action::Remove).then(|| {
+            window.prompt(
+                gpui::PromptLevel::Warning,
+                &t!("sidebar.remove_drive"),
+                Some(&format!(
+                    "{} → {}",
+                    drive.root().display(),
+                    drive.share.display()
+                )),
+                &[
+                    gpui::PromptButton::Cancel(t!("confirm.cancel").into_owned().into()),
+                    gpui::PromptButton::new(t!("sidebar.remove_drive").into_owned()),
+                ],
+                cx,
+            )
+        });
+        cx.spawn_in(window, async move |this, cx| {
+            if let Some(answer) = confirmation
+                && !matches!(answer.await, Ok(1))
+            {
+                return;
+            }
+            let target = drive.clone();
+            let done = crate::ask::on_thread("mapped-drive", move || target.run(action, &services));
+            let result = done.await.unwrap_or(Err(ShellError::Unsupported));
+            let _ = this.update_in(cx, |this, window, cx| match result {
+                Ok(()) => {
+                    SettingsStore::global(cx).update(cx, |s, cx| drive.remember(s, action, cx));
+                    if action == Action::Reconnect {
+                        crate::drive_looks::set_unconnected(&drive.root(), false, cx);
+                    } else {
+                        this.leave_drive(&drive.root(), cx);
+                    }
+                    this.reload_all_places(cx);
+                }
+                Err(ShellError::Net(NetError::BadLogin)) if action == Action::Reconnect => {
+                    this.open_net_dialog(
+                        crate::net_dialog::NetDialogKind::Login {
+                            share: drive.share,
+                            drive: Some(drive.letter),
+                        },
+                        None,
+                        window,
+                        cx,
+                    );
+                }
+                Err(error) => {
+                    view.update(cx, |v, cx| {
+                        v.notice.text = Some(if action == Action::Reconnect {
+                            format!("{} · {error}", drive.label())
+                        } else {
+                            t!(
+                                "net.disconnect_failed",
+                                name = drive.label(),
+                                error = error.to_string()
+                            )
+                            .into_owned()
+                        });
+                        cx.notify();
+                    });
+                }
+            });
+        })
+        .detach();
     }
 
     fn disconnect_drive(&mut self, drive: PathBuf, cx: &mut Context<Self>) {

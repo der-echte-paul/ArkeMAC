@@ -195,7 +195,9 @@ pub(super) enum SidebarAction {
     TabsToSide,
     /// Windows "Map network drive" dialog.
     MapDrive,
-    /// Windows "Disconnect network drive" dialog.
+    #[cfg(any(windows, test))]
+    MappedDrive(crate::mapped_drives::Mapping, crate::mapped_drives::Action),
+    /// Disconnect a network volume.
     DisconnectDrive(PathBuf),
     /// Eject a removable drive.
     EjectDrive(PathBuf),

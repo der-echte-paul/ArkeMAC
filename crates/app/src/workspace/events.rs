@@ -240,7 +240,7 @@ impl Workspace {
                 let file = arke_core::archive_path::holding_file(path);
                 let share = arke_core::net::share_root(&file).unwrap_or(file);
                 self.open_net_dialog(
-                    NetDialogKind::Login { share },
+                    NetDialogKind::Login { share, drive: None },
                     view.map(|v| (v, path.clone())),
                     window,
                     cx,
