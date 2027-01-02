@@ -774,15 +774,15 @@ fn mac_smb_button_disconnects_and_reconnects_without_navigating(cx: &mut TestApp
     wait_until(cx, &view, "mounted", |v| {
         loaded("/start")(v) && v.places.len() == 2
     });
-    super::kit::change(cx, |st| {
-        st.save_remote_place(crate::settings::RemotePlace {
-            url: "smb://nas/Docs".into(),
-            key_file: None,
-            other: Default::default(),
-        });
-    });
-    let saved = settings(cx).remote_places;
     super::screen::connect(cx);
+    side_menus::right_click(cx, "sidebar Docs");
+    side_menus::pick(cx, &t!("sidebar.save_share"));
+    let saved = settings(cx).remote_places;
+    assert_eq!(saved.len(), 1);
+    assert_eq!(saved[0].url, Path::new("smb://nas/Docs"));
+    assert!(saved[0].key_file.is_none());
+    assert!(shell.net_disconnects.lock().is_empty());
+    assert!(ws.read_with(cx, |ws, _| ws.net_dialog_for_test().is_none()));
     let buttons = |cx: &mut VisualTestContext| {
         let screen = Screen::read(cx);
         let count = |label: &str| {
@@ -819,6 +819,63 @@ fn mac_smb_button_disconnects_and_reconnects_without_navigating(cx: &mut TestApp
     assert!(view.read_with(cx, |v, _| loaded("/start")(v)));
     assert!(ws.read_with(cx, |ws, _| ws.active_view() == &view));
     assert_eq!(settings(cx).remote_places, saved);
+    side_menus::right_click(cx, "sidebar Docs");
+    assert!(
+        !side_menus::labels(cx)
+            .unwrap()
+            .contains(&t!("sidebar.save_share").to_string())
+    );
+    side_menus::pick(cx, &t!("sidebar.forget_share"));
+    assert!(settings(cx).remote_places.is_empty());
+    assert_eq!(buttons(cx), (1, 0), "forgetting does not unmount the drive");
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
+fn mac_smb_save_temporary_share_survives_settings_reload(cx: &mut TestAppContext) {
+    use crate::platform::smb::Address;
+    use crate::settings::{Settings, SettingsStore};
+    let fs = FakeFs::new();
+    fs.insert_dir("/start", vec![file("item", 1)]);
+    let shell = Arc::new(FakeShell {
+        smb_mounter: Some(|_| panic!("saving must not connect")),
+        ..Default::default()
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, shell, "/start");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "start", loaded("/start"));
+    super::screen::connect(cx);
+    let address = Address::parse("smb://NAS/My%20Files").unwrap();
+    let selector = format!("sidebar {}", address.label());
+    cx.update(|_, cx| {
+        SettingsStore::global(cx).update(cx, |s, cx| {
+            s.disconnected_smb.push(address);
+            cx.notify();
+        })
+    });
+    side_menus::right_click(cx, &selector);
+    side_menus::pick(cx, &t!("sidebar.save_share"));
+    let json = serde_json::to_string(&settings(cx)).unwrap();
+    let restored: Settings = serde_json::from_str(&json).unwrap();
+    assert_eq!(restored.remote_places.len(), 1);
+    assert_eq!(
+        restored.remote_places[0].url,
+        Path::new("smb://nas/My%20Files")
+    );
+    // Drop the saved list and load it again without any session or mount information.
+    super::kit::change(cx, |st| st.remote_places.clear());
+    let reconnect = "reconnect-smb://nas/My%20Files";
+    assert!(cx.debug_bounds(reconnect).is_none());
+    super::kit::change(cx, |st| *st = restored);
+    assert!(cx.debug_bounds(reconnect).is_some());
+    side_menus::right_click(cx, &selector);
+    assert!(
+        !side_menus::labels(cx)
+            .unwrap()
+            .contains(&t!("sidebar.save_share").to_string())
+    );
+    side_menus::pick(cx, &t!("sidebar.forget_share"));
+    assert!(cx.debug_bounds(reconnect).is_none());
 }
 
 #[cfg(target_os = "macos")]

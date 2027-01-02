@@ -499,6 +499,15 @@ impl Workspace {
                 });
             }
             SidebarAction::ForgetShare(share) => self.forget_share(share, window, cx),
+            #[cfg(target_os = "macos")]
+            SidebarAction::SaveSmb(address) => {
+                SettingsStore::global(cx).update(cx, |s, cx| s.save_smb(&address, cx));
+                self.active_view().update(cx, |v, cx| {
+                    v.notice.text =
+                        Some(t!("sidebar.share_saved", name = address.label()).into_owned());
+                    cx.notify();
+                });
+            }
             SidebarAction::ForgetRemote(url) => self.forget_remote(&url, cx),
             SidebarAction::RequireSecure(url) => {
                 crate::remote_shell::revoke_insecure_http(&self.services.remotes, &url, cx);

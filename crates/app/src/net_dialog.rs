@@ -90,7 +90,7 @@ pub(crate) enum NetDialogEvent {
     #[cfg(target_os = "macos")]
     Mounted {
         folder: PathBuf,
-        save: Option<PathBuf>,
+        save: Option<crate::platform::smb::Address>,
         target: MountTarget,
     },
     /// Connected to an SFTP, WebDAV or FTP server; `save` adds it to the sidebar.
@@ -525,8 +525,7 @@ impl NetDialog {
                     cx.notify();
                     return;
                 };
-                let save = address.url();
-                (address, Some(save), MountTarget::Current)
+                (address.clone(), Some(address), MountTarget::Current)
             }
             _ => return,
         };

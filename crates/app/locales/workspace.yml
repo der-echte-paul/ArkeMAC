@@ -1541,6 +1541,42 @@ sidebar.require_secure:
   uk: Вимагати захищене підключення
   sk: Vyžadovať zabezpečené pripojenie
   cs: Vyžadovat zabezpečené připojení
+sidebar.save_share:
+  en: Save in Arke
+  zh-TW: 儲存至 Arke
+  zh-CN: 保存到 Arke
+  de: In Arke speichern
+  es: Guardar en Arke
+  pt-BR: Salvar no Arke
+  ja: Arke に保存
+  ru: Сохранить в Arke
+  fr: Enregistrer dans Arke
+  ko: Arke에 저장
+  th: บันทึกใน Arke
+  vi: Lưu trong Arke
+  it: Salva in Arke
+  pl: Zapisz w Arke
+  uk: Зберегти в Arke
+  sk: Uložiť v Arke
+  cs: Uložit v Arke
+sidebar.share_saved:
+  en: "Saved %{name} in Arke"
+  zh-TW: "已將 %{name} 儲存至 Arke"
+  zh-CN: "已将 %{name} 保存到 Arke"
+  de: "„%{name}“ wurde in Arke gespeichert"
+  es: "Se ha guardado %{name} en Arke"
+  pt-BR: "Local %{name} salvo no Arke"
+  ja: "%{name} を Arke に保存しました"
+  ru: "Сетевой ресурс «%{name}» сохранён в Arke"
+  fr: "Emplacement « %{name} » enregistré dans Arke"
+  ko: "Arke에 %{name} 저장됨"
+  th: "บันทึก %{name} ใน Arke แล้ว"
+  vi: "Đã lưu %{name} trong Arke"
+  it: "Posizione %{name} salvata in Arke"
+  pl: "Zapisano %{name} w Arke"
+  uk: "Мережевий ресурс «%{name}» збережено в Arke"
+  sk: "Umiestnenie %{name} bolo uložené v Arke"
+  cs: "Umístění %{name} bylo uloženo v Arke"
 sidebar.forget_share:
   en: Remove from this list
   zh-TW: 從清單移除

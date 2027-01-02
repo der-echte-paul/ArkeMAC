@@ -213,7 +213,10 @@ pub(super) enum SidebarAction {
     HidePlace(PathBuf),
     /// Remove from the sidebar Network section.
     ForgetShare(PathBuf),
-    /// Remove a saved SFTP/WebDAV location (and its saved password).
+    /// Keep a system share in Network across restarts without mounting it again.
+    #[cfg(target_os = "macos")]
+    SaveSmb(crate::platform::smb::Address),
+    /// Remove a network location and any credentials saved by Arke.
     ForgetRemote(PathBuf),
     /// Take back the plain-http sign-in allowed for a WebDAV location (#252).
     RequireSecure(PathBuf),

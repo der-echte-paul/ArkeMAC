@@ -854,7 +854,7 @@ pub(crate) enum NavScope {
     WithinTab,
 }
 
-/// A saved SFTP or WebDAV location.
+/// A saved network location, including SMB shares on macOS.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub(crate) struct RemotePlace {
@@ -1780,6 +1780,19 @@ impl Settings {
         self.place_names.remove(&crate::place_names::key(share));
     }
 
+    #[cfg(target_os = "macos")]
+    pub(crate) fn saved_smb(
+        &self,
+        address: &crate::platform::smb::Address,
+    ) -> Option<&RemotePlace> {
+        self.remote_places.iter().find(|p| {
+            p.url
+                .to_str()
+                .and_then(crate::platform::smb::Address::parse)
+                .is_some_and(|saved| saved.same_share(address))
+        })
+    }
+
     /// Adds or updates a saved remote location (same URL replaces), newest first.
     pub(crate) fn save_remote_place(&mut self, mut place: RemotePlace) {
         let saved = self.remote_places.iter().position(|p| p.url == place.url);
@@ -2059,6 +2072,27 @@ impl SettingsStore {
             self.schedule_save(cx);
         } else {
             self.read_again();
+        }
+    }
+
+    /// Keep only the share URL. The mount point can change and macOS handles authentication.
+    #[cfg(target_os = "macos")]
+    pub(crate) fn save_smb(
+        &mut self,
+        address: &crate::platform::smb::Address,
+        cx: &mut Context<Self>,
+    ) {
+        self.disconnected_smb.retain(|a| !a.same_share(address));
+        if self.settings.saved_smb(address).is_none() {
+            self.update(
+                |st| {
+                    st.save_remote_place(RemotePlace {
+                        url: address.url(),
+                        ..Default::default()
+                    })
+                },
+                cx,
+            );
         }
     }
 

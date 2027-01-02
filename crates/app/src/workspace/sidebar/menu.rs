@@ -151,6 +151,8 @@ pub(super) const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
             Icon::Trash
         }
         A::DisconnectDrive(_) => Icon::Power,
+        #[cfg(target_os = "macos")]
+        A::SaveSmb(_) => Icon::Plus,
         A::MapDrive => Icon::NetDrive,
         A::RequireSecure(_) => Icon::Globe,
         A::ForgetShare(_)
@@ -264,6 +266,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::FormatDrive(_) => "format",
         A::DiskCleanup(_) => "cleanup",
         A::ToggleSearchNetwork(_) => "search_net",
+        #[cfg(target_os = "macos")]
+        A::SaveSmb(_) => return None,
         A::ForgetShare(_) | A::ForgetRemote(_) => "forget",
         A::RequireSecure(_) => "secure",
         A::OpenTerminal(_) => "terminal",
@@ -396,6 +400,8 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         // The Recycle Bin row's own commands, a group of their own between opening and the
         // favorites' rows; a recent file's own row, after its properties (in another menu).
         A::EmptyRecycleBin | A::RestoreAllRecycled | A::RemoveRecent(_) => 13,
+        #[cfg(target_os = "macos")]
+        A::SaveSmb(_) => 2,
         A::DisconnectDrive(_)
         | A::EjectDrive(_)
         | A::FormatDrive(_)
@@ -742,16 +748,23 @@ impl Workspace {
         let shares = store.read(cx).state.get().net_places.clone();
         #[cfg(target_os = "macos")]
         if path.to_str().is_some_and(|s| s.starts_with("smb://")) {
-            return vec![
-                row(
-                    t!("sidebar.open_in_new_tab"),
-                    SidebarAction::OpenInNewTab(place.clone()),
-                ),
-                row(
-                    t!("sidebar.forget_share"),
-                    SidebarAction::ForgetRemote(place),
-                ),
-            ];
+            let mut rows = vec![row(
+                t!("sidebar.open_in_new_tab"),
+                SidebarAction::OpenInNewTab(place.clone()),
+            )];
+            if let Some(address) = path.to_str().and_then(crate::platform::smb::Address::parse)
+                && settings.saved_smb(&address).is_none()
+            {
+                rows.push(row(
+                    t!("sidebar.save_share"),
+                    SidebarAction::SaveSmb(address),
+                ));
+            }
+            rows.push(row(
+                t!("sidebar.forget_share"),
+                SidebarAction::ForgetRemote(place),
+            ));
+            return rows;
         }
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
         if favorite && settings.is_favorite_file(path) {
@@ -850,20 +863,14 @@ impl Workspace {
                 ));
             }
             #[cfg(target_os = "macos")]
-            if mapped
-                && let Some(saved) = settings.remote_places.iter().find(|p| {
-                    p.url
-                        .to_str()
-                        .and_then(crate::platform::smb::Address::parse)
-                        .and_then(|a| crate::platform::smb::listed(&a))
-                        .as_deref()
-                        == Some(path)
-                })
-            {
-                items.push(row(
-                    t!("sidebar.forget_share"),
-                    SidebarAction::ForgetRemote(saved.url.clone()),
-                ));
+            if mapped && let Some(address) = crate::platform::smb::listed_address(path) {
+                items.push(match settings.saved_smb(&address) {
+                    Some(saved) => row(
+                        t!("sidebar.forget_share"),
+                        SidebarAction::ForgetRemote(saved.url.clone()),
+                    ),
+                    None => row(t!("sidebar.save_share"), SidebarAction::SaveSmb(address)),
+                });
             }
             if drive && view.services.shell.is_ejectable(path) {
                 items.push(row(

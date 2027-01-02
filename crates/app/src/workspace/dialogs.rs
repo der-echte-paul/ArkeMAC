@@ -326,19 +326,8 @@ impl Workspace {
                 save,
                 target,
             } => {
-                if let Some(url) = save {
-                    SettingsStore::global(cx).update(cx, |s, cx| {
-                        s.update(
-                            |st| {
-                                st.save_remote_place(crate::settings::RemotePlace {
-                                    url: url.clone(),
-                                    key_file: None,
-                                    other: Default::default(),
-                                })
-                            },
-                            cx,
-                        );
-                    });
+                if let Some(address) = save {
+                    SettingsStore::global(cx).update(cx, |s, cx| s.save_smb(address, cx));
                 }
                 self.reload_all_places(cx);
                 match target {
