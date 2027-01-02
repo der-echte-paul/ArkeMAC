@@ -35,14 +35,7 @@ pub(super) fn places(home: &Path) -> Vec<Place> {
             });
         }
     }
-    places.push(Place {
-        label: "/".into(),
-        path: "/".into(),
-        kind: PlaceKind::Drive {
-            remote: false,
-            space: None,
-        },
-    });
+    places.extend(volumes::places());
     places.extend(smb::places());
     places
 }
@@ -66,6 +59,7 @@ pub(super) mod dates;
 pub(super) mod file_ops;
 pub(super) mod trash;
 pub(super) mod native;
+pub(super) mod volumes;
 pub(crate) mod smb;
 pub(crate) mod permissions;
 #[cfg(arke_sparkle)]

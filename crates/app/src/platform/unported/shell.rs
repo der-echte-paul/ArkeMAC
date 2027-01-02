@@ -32,7 +32,17 @@ impl Shell for SystemShell {
 
     #[cfg(target_os = "macos")]
     fn drives_now(&self) -> Option<Vec<(PathBuf, u32)>> {
-        Some(macos::smb::drives())
+        macos::volumes::drives()
+    }
+
+    #[cfg(target_os = "macos")]
+    fn is_ejectable(&self, root: &Path) -> bool {
+        macos::volumes::is_ejectable(root)
+    }
+
+    #[cfg(target_os = "macos")]
+    fn eject_drive(&self, root: &Path) -> Result<(), ShellError> {
+        macos::volumes::eject(root)
     }
 
     #[cfg(target_os = "macos")]

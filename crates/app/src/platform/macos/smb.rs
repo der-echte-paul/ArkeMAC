@@ -202,10 +202,8 @@ pub(crate) fn listed(address: &Address) -> Option<PathBuf> {
     address.folder(&LISTED.read())
 }
 
-pub(crate) fn drives() -> Vec<(PathBuf, u32)> {
-    let mut drives = vec![(PathBuf::from("/"), 3)];
-    drives.extend(mounts().into_iter().map(|m| (m.root, 4)));
-    drives
+pub(super) fn drives() -> impl Iterator<Item = (PathBuf, u32)> {
+    mounts().into_iter().map(|m| (m.root, 4))
 }
 
 pub(crate) fn watch() -> flume::Receiver<DriveEvent> {

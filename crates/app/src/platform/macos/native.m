@@ -22,6 +22,66 @@ bool arke_read_only_volume(const char *path) {
     return statfs(path, &info) == 0 && (info.f_flags & MNT_RDONLY);
 }
 
+// Keep drive checks on the cached mount table. Only the places worker needs
+// the display name and eject capability, and only for local, browsable disks.
+static bool visibleDisk(const struct statfs *disk) {
+    const char *path = disk->f_mntonname;
+    return (disk->f_flags & (MNT_LOCAL | MNT_DONTBROWSE)) == MNT_LOCAL &&
+           (!strcmp(path, "/") || (!strncmp(path, "/Volumes/", 9) && !strchr(path + 9, '/')));
+}
+
+static uint64_t mountID(const struct statfs *disk) {
+    uint64_t id;
+    static_assert(sizeof(id) == sizeof(disk->f_fsid), "unexpected fsid size");
+    memcpy(&id, &disk->f_fsid, sizeof(id));
+    return id;
+}
+
+static bool ejectable(NSURL *url) {
+    NSNumber *flag = nil;
+    return [url getResourceValue:&flag forKey:NSURLVolumeIsEjectableKey error:nil] && flag.boolValue;
+}
+
+bool arke_local_mounts(bool details, void *context,
+                       void (*visit)(void *, const char *, const char *, uint64_t, bool)) {
+    @autoreleasepool {
+        struct statfs *entries = NULL;
+        int count = getmntinfo_r_np(&entries, MNT_NOWAIT);
+        for (int i = 0; i < count; ++i) {
+            const struct statfs *disk = &entries[i];
+            if (!visibleDisk(disk)) continue;
+            const char *path = disk->f_mntonname;
+            NSString *name = nil;
+            bool canEject = false;
+            if (details) {
+                NSURL *url = [NSURL fileURLWithFileSystemRepresentation:path isDirectory:YES relativeToURL:nil];
+                [url getResourceValue:&name forKey:NSURLVolumeLocalizedNameKey error:nil];
+                if (!name.length) name = url.lastPathComponent;
+                canEject = strcmp(path, "/") && ejectable(url);
+            }
+            visit(context, path, name.UTF8String ?: "", mountID(disk), canEject);
+        }
+        free(entries);
+        return count > 0;
+    }
+}
+
+// A mount directory can disappear or be reused between drawing the row and
+// running the eject worker. Never eject a parent disk or a replacement.
+bool arke_eject_volume(const char *path, uint64_t expected, char *message, size_t capacity) {
+    @autoreleasepool {
+        struct statfs disk;
+        if (!strcmp(path, "/") || statfs(path, &disk) || !visibleDisk(&disk) ||
+            strcmp(path, disk.f_mntonname) || mountID(&disk) != expected) return false;
+        NSURL *url = [NSURL fileURLWithFileSystemRepresentation:path isDirectory:YES relativeToURL:nil];
+        if (!ejectable(url)) return false;
+        NSError *error = nil;
+        if ([NSWorkspace.sharedWorkspace unmountAndEjectDeviceAtURL:url error:&error]) return true;
+        if (error) strlcpy(message, error.localizedDescription.UTF8String, capacity);
+        return false;
+    }
+}
+
 // Called by Arke's serial icon worker, never during layout. Copy the bitmap
 // immediately, without changing the size of the shared NSWorkspace image.
 bool arke_icon(const char *name, bool byType, uint32_t side, uint8_t *pixels) {
