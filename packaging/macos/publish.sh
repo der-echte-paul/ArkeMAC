@@ -72,3 +72,7 @@ esac
 upload "$out/$name" "$prefix$name"
 upload "$out/appcast.xml" "$ARKE_FEED_URL"
 echo "Published $ARKE_FEED_URL (build $build)"
+# Keep manual downloads separate from the immutable DMG referenced by Sparkle.
+installer="$api/projects/$CI_PROJECT_ID/packages/generic/installers/1.0.0/latest/$channel/macos-$arch/Arke.dmg"
+upload "$out/$name" "$installer"
+echo "Installer $installer"

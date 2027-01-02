@@ -70,10 +70,10 @@ AppVerName=Arke {#AppVersion}
 AppPublisher=Arke contributors
 AppPublisherURL=https://github.com/Koimsurai/Arke
 AppSupportURL=https://github.com/Koimsurai/Arke/issues
-AppUpdatesURL=https://github.com/Koimsurai/Arke/releases
 VersionInfoVersion={#Copy(AppVersion, 1, Pos("-", AppVersion + "-") - 1)}
 VersionInfoProductName=Arke
 #if GetEnv("ARKE_GITLAB_WINDOWS") == "1"
+AppUpdatesURL=https://gitlab.tomcom.de/api/v4/projects/665/packages/generic/installers/1.0.0/latest/{#GetEnv("ARKE_CHANNEL")}/windows-{#Arch}/Arke-Setup.exe
 VersionInfoDescription=Arke setup {#Arch} {#AppVersion}
 #else
 VersionInfoDescription=Arke setup
