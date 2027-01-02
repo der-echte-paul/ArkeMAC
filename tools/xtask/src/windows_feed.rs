@@ -103,6 +103,33 @@ fn check_previous(line: &str, version: &str, build: u64) -> Result<()> {
     Ok(())
 }
 
+fn has_version(exe: &[u8], machine: u16, marker: &str) -> bool {
+    // Inno Setup 6 pads FileDescription with UTF-16 spaces before the NUL.
+    // Only the x86 setup bootstrapper uses this format, never the app itself.
+    let setup = machine == 0x14c;
+    let value = if setup {
+        format!("FileDescription\0\0{marker}")
+    } else {
+        marker.to_owned()
+    };
+    if value.is_empty() {
+        return true;
+    }
+    let wide: Vec<_> = value.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    exe.windows(wide.len()).enumerate().any(|(i, bytes)| {
+        if bytes != wide {
+            return false;
+        }
+        let mut tail = &exe[i + wide.len()..];
+        if setup {
+            while let Some(rest) = tail.strip_prefix(b" \0") {
+                tail = rest;
+            }
+        }
+        tail.starts_with(b"\0\0")
+    })
+}
+
 fn validate(exe: &[u8], machine: u16, marker: &str) -> Result<()> {
     ensure!(
         exe.starts_with(b"MZ") && (64..=256 * 1024 * 1024).contains(&exe.len()),
@@ -114,12 +141,8 @@ fn validate(exe: &[u8], machine: u16, marker: &str) -> Result<()> {
             && exe.get(offset + 4..offset + 6) == Some(&machine.to_le_bytes()),
         "Wrong Windows architecture"
     );
-    let wide: Vec<u8> = format!("{marker}\0")
-        .encode_utf16()
-        .flat_map(u16::to_le_bytes)
-        .collect();
     ensure!(
-        exe.windows(wide.len()).any(|x| x == wide),
+        has_version(exe, machine, marker),
         "Missing Windows version resource: {marker}"
     );
     Ok(())
@@ -256,6 +279,24 @@ pub(super) fn publish(arch: &str) -> Result<()> {
 mod tests {
     use super::*;
     use minisign::KeyPair;
+
+    #[test]
+    fn inno_description_allows_only_trailing_spaces_before_nul() {
+        let marker = "Arke setup x64 0.15.3-nightly.17";
+        let resource = |suffix: &str| {
+            format!("FileDescription\0\0{marker}{suffix}")
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes)
+                .collect::<Vec<_>>()
+        };
+        let padded = resource("                            \0");
+        assert!(has_version(&padded, 0x14c, marker));
+        assert!(has_version(&resource("\0"), 0x14c, marker));
+        assert!(!has_version(&resource("  "), 0x14c, marker));
+        assert!(!has_version(&resource("  x\0"), 0x14c, marker));
+        assert!(!has_version(&padded, 0x14c, marker.trim_end_matches('7')));
+        assert!(!has_version(&padded, 0x8664, marker));
+    }
 
     #[test]
     fn only_a_newer_release_of_the_same_signed_package_can_replace_a_feed() {
