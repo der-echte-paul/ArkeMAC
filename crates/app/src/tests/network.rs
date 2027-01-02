@@ -823,6 +823,52 @@ fn mac_smb_button_disconnects_and_reconnects_without_navigating(cx: &mut TestApp
 
 #[cfg(target_os = "macos")]
 #[gpui::test]
+fn mac_smb_system_share_can_be_reconnected_or_forgotten_without_saving(cx: &mut TestAppContext) {
+    use crate::platform::smb;
+    let root = "/Volumes/Team-2";
+    let _mount = smb::test_mount("//user@office/Team", Path::new(root));
+    let fs = FakeFs::new();
+    fs.insert_dir("/start", vec![file("item", 1)]);
+    let shell = Arc::new(FakeShell {
+        smb_mounter: Some(|address| {
+            assert_eq!(address.url(), Path::new("smb://office/Team"));
+            Ok(None) // Cancel the system prompt.
+        }),
+        ..Default::default()
+    });
+    shell.extra_places.lock().push(Place {
+        label: "Team".into(),
+        path: root.into(),
+        kind: PlaceKind::Drive {
+            remote: true,
+            space: None,
+        },
+    });
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::clone(&shell), "/start");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "mounted", |v| {
+        loaded("/start")(v) && v.places.len() == 2
+    });
+    super::screen::connect(cx);
+    shell.extra_places.lock().clear();
+    click_drawn(cx, "eject-/Volumes/Team-2");
+    wait_until(cx, &view, "disconnected", |v| v.places.len() == 1);
+    let reconnect = "reconnect-smb://office/Team";
+    click_drawn(cx, reconnect);
+    wait(cx, "cancelled", |cx| {
+        ws.read_with(cx, |ws, _| ws.net_dialog_for_test().is_none())
+    });
+    assert!(cx.debug_bounds(reconnect).is_some());
+    assert!(settings(cx).remote_places.is_empty());
+    assert!(view.read_with(cx, |v, _| loaded("/start")(v)));
+    let label = t!("net.location_name", share = "Team", server = "office");
+    side_menus::right_click(cx, &format!("sidebar {label}"));
+    side_menus::pick(cx, &t!("sidebar.forget_share"));
+    assert!(cx.debug_bounds(reconnect).is_none());
+}
+
+#[cfg(target_os = "macos")]
+#[gpui::test]
 fn mac_smb_saves_only_added_shares_and_opens_system_mounts(cx: &mut TestAppContext) {
     use crate::net_dialog::NetDialogKind;
     use crate::platform::smb::Address;

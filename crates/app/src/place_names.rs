@@ -138,34 +138,41 @@ pub(crate) fn opened_shares(
 }
 
 /// What the sidebar lists under Network besides the `places` (the mapped drives), in its order: the
-/// shares opened before, then the saved SFTP, FTP and WebDAV locations. None is contacted until it
+/// shares opened before, saved remote locations and temporary SMB shares. None is contacted until it
 /// is opened. The collapsed sidebar has the same (`rail.rs`, #2884).
 pub(crate) fn network_locations(store: &SettingsStore, places: &[Place]) -> Vec<(PathBuf, String)> {
     let names = &store.settings.place_names;
     let mut out = opened_shares(names, &store.state.get().net_places, places);
-    out.extend(
-        store
-            .settings
-            .remote_places
-            .iter()
-            .filter(|p| {
-                #[cfg(target_os = "macos")]
-                if let Some(address) = p
-                    .url
-                    .to_str()
-                    .and_then(crate::platform::smb::Address::parse)
-                {
-                    return !crate::platform::smb::listed(&address)
-                        .is_some_and(|root| places.iter().any(|place| place.path == root));
-                }
-                let _ = p;
-                true
-            })
-            .map(|p| {
-                let label = shown_name(names, &p.url).unwrap_or_else(|| remote_label(&p.url));
-                (p.url.clone(), label)
-            }),
-    );
+    #[cfg(target_os = "macos")]
+    let mounted = |address: &crate::platform::smb::Address| {
+        crate::platform::smb::listed(address)
+            .is_some_and(|root| places.iter().any(|place| place.path == root))
+    };
+    #[cfg(target_os = "macos")]
+    let mut temporary: Vec<_> = store.disconnected_smb.iter().collect();
+    for p in &store.settings.remote_places {
+        #[cfg(target_os = "macos")]
+        if let Some(address) = p
+            .url
+            .to_str()
+            .and_then(crate::platform::smb::Address::parse)
+        {
+            temporary.retain(|a| !a.same_share(&address));
+            if mounted(&address) {
+                continue;
+            }
+        }
+        let label = shown_name(names, &p.url).unwrap_or_else(|| remote_label(&p.url));
+        out.push((p.url.clone(), label));
+    }
+    #[cfg(target_os = "macos")]
+    for address in temporary {
+        if !mounted(address) {
+            let url = address.url();
+            let label = shown_name(names, &url).unwrap_or_else(|| address.label());
+            out.push((url, label));
+        }
+    }
     out
 }
 

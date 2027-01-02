@@ -116,7 +116,7 @@ impl Address {
         .into_owned()
     }
 
-    fn same_share(&self, other: &Self) -> bool {
+    pub(crate) fn same_share(&self, other: &Self) -> bool {
         self.server == other.server && self.share.eq_ignore_ascii_case(&other.share)
     }
 
@@ -200,6 +200,15 @@ pub(crate) fn places() -> Vec<Place> {
 
 pub(crate) fn listed(address: &Address) -> Option<PathBuf> {
     address.folder(&LISTED.read())
+}
+
+/// Read the address before unmounting removes the volume from the snapshot.
+pub(crate) fn listed_address(root: &Path) -> Option<Address> {
+    LISTED
+        .read()
+        .iter()
+        .find(|m| m.root == root)
+        .map(|m| m.address.clone())
 }
 
 /// Give a fake shell's volume the address that macOS normally supplies.

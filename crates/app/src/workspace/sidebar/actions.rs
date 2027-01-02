@@ -167,6 +167,11 @@ impl Workspace {
     /// uses the same account.
     fn forget_remote(&self, url: &Path, cx: &mut Context<Self>) {
         SettingsStore::global(cx).update(cx, |s, cx| {
+            #[cfg(target_os = "macos")]
+            if let Some(address) = url.to_str().and_then(crate::platform::smb::Address::parse) {
+                s.disconnected_smb.retain(|a| !a.same_share(&address));
+                cx.notify();
+            }
             s.update(|st| st.forget_remote_place(url), cx);
         });
         let Some(gone) = arke_core::remote::RemoteUrl::from_path(url) else {
@@ -660,6 +665,8 @@ impl Workspace {
     }
 
     fn disconnect_drive(&mut self, drive: PathBuf, cx: &mut Context<Self>) {
+        #[cfg(target_os = "macos")]
+        let address = crate::platform::smb::listed_address(&drive);
         let shell = Arc::clone(&self.active_view().read(cx).services.shell);
         let view = self.active_view().clone();
         let target = drive.clone();
@@ -673,7 +680,16 @@ impl Workspace {
             let _ = this.update(cx, |this, cx| match result {
                 Ok(()) => {
                     #[cfg(target_os = "macos")]
-                    this.leave_drive(&drive, cx);
+                    {
+                        if let Some(address) = address {
+                            SettingsStore::global(cx).update(cx, |s, cx| {
+                                s.disconnected_smb.retain(|a| !a.same_share(&address));
+                                s.disconnected_smb.push(address);
+                                cx.notify();
+                            });
+                        }
+                        this.leave_drive(&drive, cx);
+                    }
                     this.reload_all_places(cx);
                 }
                 Err(error) => {

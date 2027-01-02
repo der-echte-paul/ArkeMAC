@@ -1862,6 +1862,9 @@ impl Settings {
 
 pub(crate) struct SettingsStore {
     pub(crate) settings: Settings,
+    /// SMB drives disconnected through Arke, kept in memory only until quit.
+    #[cfg(target_os = "macos")]
+    pub(crate) disconnected_smb: Vec<crate::platform::smb::Address>,
     /// The recent folders, the last session's windows and the windows' places, kept in their own
     /// file (`session_state.rs`): read with the settings, but never written with them, and
     /// changing them notifies no one.
@@ -1946,6 +1949,8 @@ impl SettingsStore {
         }
         let store = cx.new(|cx| Self {
             settings: Settings::default(),
+            #[cfg(target_os = "macos")]
+            disconnected_smb: Vec::new(),
             state,
             loaded: false,
             last_session_folder: None,
