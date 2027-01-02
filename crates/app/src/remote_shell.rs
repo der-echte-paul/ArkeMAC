@@ -2643,6 +2643,10 @@ impl Shell for RemoteShell {
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
         self.inner.net_disconnect(drive)
     }
+    #[cfg(any(windows, test))]
+    fn net_forget_drive(&self, drive: &Path) -> Result<(), ShellError> {
+        self.inner.net_forget_drive(drive)
+    }
     fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
         self.inner.add_network_location(share)
     }

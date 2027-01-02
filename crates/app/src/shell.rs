@@ -2289,6 +2289,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
         let _ = drive;
         Err(ShellError::Unsupported)
     }
+    /// Permanently remove a mapped drive, including its Windows sign-in mapping.
+    #[cfg(any(windows, test))]
+    fn net_forget_drive(&self, _drive: &Path) -> Result<(), ShellError> {
+        Err(ShellError::Unsupported)
+    }
     /// Adds the share `\\server\share` to the user's network locations, as File Explorer's "Add a
     /// network location" does, so it is listed under Network under its own name without taking a
     /// drive letter (#1291). Background thread.

@@ -7,8 +7,8 @@
 //! - Credentials come from Arke's own dialog (`net_dialog.rs`) and go to `WNetAddConnection2W`.
 //!   The password is used for that one call, then zeroed; never logged or stored. Only
 //!   "Remember" hands it to Windows Credential Manager. Connecting never asks for
-//!   `CONNECT_UPDATE_PROFILE`, which would persist the connection in the registry; disconnecting
-//!   does, so that a drive Windows remembered is forgotten.
+//!   `CONNECT_UPDATE_PROFILE`, which would persist the connection in the registry; only explicit removal
+//!   uses that flag to forget a drive Windows remembered.
 //! - The network is touched only when a network folder is opened or sign-in is requested.
 
 use crate::error::NetError;
@@ -818,22 +818,36 @@ fn remember(share: &Path, user: &str, password: &str) -> Option<u32> {
     Some(u32::try_from(err.code().0 & 0xFFFF).unwrap_or(0))
 }
 
-/// Disconnects a mapped drive (`Z:\`) for good: Windows forgets it too, or it would stay listed as
-/// one to reconnect. One that isn't connected is only forgotten. Windows refuses while files are
-/// open; not forced. Call from a background thread.
+/// End the connection for this session, leaving any mapping Windows remembers intact.
 pub fn disconnect(drive: &Path) -> Result<(), NetError> {
+    cancel_mapping(drive, false)
+}
+
+/// Explicitly remove the mapped drive from the user's Windows profile as well.
+pub fn forget_drive(drive: &Path) -> Result<(), NetError> {
+    cancel_mapping(drive, true)
+}
+
+fn cancel_mapping(drive: &Path, forget: bool) -> Result<(), NetError> {
     use windows::Win32::NetworkManagement::WNet::{CONNECT_UPDATE_PROFILE, WNetCancelConnection2W};
     /// Nothing was connected; what Windows remembered of it is forgotten all the same.
     const ERROR_NOT_CONNECTED: u32 = 2250;
     if !mpr() {
         return Err(no_mpr());
     }
-    let text = drive.to_string_lossy();
-    let name = wide(text.trim_end_matches('\\'));
-    // SAFETY: name is a NUL-terminated wide string; force is false.
-    let result =
-        unsafe { WNetCancelConnection2W(PCWSTR(name.as_ptr()), CONNECT_UPDATE_PROFILE, false) };
-    let forgotten = result == WIN32_ERROR(ERROR_NOT_CONNECTED) && !is_unconnected(drive);
+    // Never pass a UNC name: that could cancel other connections to this resource.
+    let Some((letter, "")) = drive_letter(drive) else {
+        return Err(NetError::NotFound);
+    };
+    let name = wide(format!("{letter}:"));
+    let flags = if forget {
+        CONNECT_UPDATE_PROFILE
+    } else {
+        Default::default()
+    };
+    // SAFETY: name is a NUL-terminated drive letter; open files always prevent cancellation.
+    let result = unsafe { WNetCancelConnection2W(PCWSTR(name.as_ptr()), flags, false) };
+    let forgotten = forget && result == WIN32_ERROR(ERROR_NOT_CONNECTED) && !is_unconnected(drive);
     if forgotten {
         // Its letter may still be in use, while it is being reconnected ([`reconnect_ended`]).
         log::info!("{}: wasn't connected, forgotten", drive.display());

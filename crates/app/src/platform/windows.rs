@@ -3047,6 +3047,11 @@ impl Shell for WinShell {
         Ok(crate::platform::windows::net::disconnect(drive)?)
     }
 
+    fn net_forget_drive(&self, drive: &Path) -> Result<(), ShellError> {
+        debug_assert!(!arke_core::fs::is_ui_thread());
+        Ok(crate::platform::windows::net::forget_drive(drive)?)
+    }
+
     fn add_network_location(&self, share: &Path) -> Result<(), ShellError> {
         debug_assert!(!arke_core::fs::is_ui_thread());
         let root =

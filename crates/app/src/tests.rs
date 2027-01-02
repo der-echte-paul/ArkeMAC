@@ -515,6 +515,7 @@ struct FakeShell {
     /// The system's network locations: the folder of each and where it leads (#3074).
     location_folders: Mutex<Vec<(PathBuf, PathBuf)>>,
     /// Network drives that were disconnected.
+    net_forgotten: Mutex<Vec<PathBuf>>,
     net_disconnects: Mutex<Vec<PathBuf>>,
     /// Item the drag-out image was built for, and the item count.
     dragged_images: Mutex<Vec<Option<(PathBuf, usize)>>>,
@@ -1270,6 +1271,12 @@ impl Shell for FakeShell {
 
     fn net_disconnect(&self, drive: &Path) -> Result<(), ShellError> {
         self.net_disconnects.lock().push(drive.to_path_buf());
+        Ok(())
+    }
+
+    fn net_forget_drive(&self, drive: &Path) -> Result<(), ShellError> {
+        assert!(!arke_core::fs::is_ui_thread());
+        self.net_forgotten.lock().push(drive.to_path_buf());
         Ok(())
     }
 
