@@ -24,6 +24,7 @@ use crate::fs::{DirIter, Fs, HeldUp, WatchCallback, WatchEvent, is_ui_thread};
 #[derive(Default)]
 struct State {
     dirs: HashMap<PathBuf, Vec<Entry>>,
+    short_names: HashMap<PathBuf, String>,
     delays: HashMap<PathBuf, Duration>,
     hung: HashSet<PathBuf>,
     /// Watching these blocks until [`FakeFs::release`] ([`FakeFs::hang_watch`]).
@@ -82,6 +83,14 @@ impl FakeFs {
     /// Windows, or as written, as on Linux.
     pub fn set_folds_case(&self, folds: bool) {
         self.state.lock().folds_case = Some(folds);
+    }
+
+    /// Lets a watch report a Windows 8.3 path for an item listed under its long name.
+    pub fn set_short_name(&self, short_path: PathBuf, listed_name: &str) {
+        self.state
+            .lock()
+            .short_names
+            .insert(short_path, listed_name.to_owned());
     }
 
     #[track_caller]
@@ -467,6 +476,7 @@ impl Fs for FakeFs {
         let name = name.to_string_lossy();
         let mut state = self.state.lock();
         state.statted.push(path.to_path_buf());
+        let listed = state.short_names.get(path).map_or(&*name, String::as_str);
         // As on NTFS: found in any case, under the name asked for.
         state
             .dirs
@@ -474,7 +484,7 @@ impl Fs for FakeFs {
             .and_then(|list| {
                 list.iter().find(|e| *e.name == *name).cloned().or_else(|| {
                     list.iter()
-                        .find(|e| e.name.eq_ignore_ascii_case(&name))
+                        .find(|e| e.name.eq_ignore_ascii_case(listed))
                         .map(|e| e.renamed(&name))
                 })
             })
@@ -483,9 +493,11 @@ impl Fs for FakeFs {
 
     fn listed_name(&self, path: &Path) -> Option<String> {
         let (dir, name) = (path.parent()?, path.file_name()?.to_string_lossy());
-        let listed = self
-            .state
-            .lock()
+        let state = self.state.lock();
+        if let Some(listed) = state.short_names.get(path) {
+            return Some(listed.clone());
+        }
+        let listed = state
             .dirs
             .get(dir)?
             .iter()

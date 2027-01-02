@@ -1016,7 +1016,13 @@ impl Job {
                 // item goes in under the name it has, and nothing stays under this one (#310).
                 match self.fs.listed_name(full) {
                     Some(listed) => {
-                        delta.upserts.push(entry.renamed(&listed));
+                        // A Windows short name can omit the leading dot of the listed name.
+                        let listed = entry.renamed(&listed);
+                        if listed.concealed(show_hidden) {
+                            delta.removed.push(listed.name);
+                        } else {
+                            delta.upserts.push(listed);
+                        }
                         delta.removed.push(name.into());
                     }
                     None => delta.upserts.push(entry),

@@ -381,15 +381,17 @@ fn dotfiles_on_startup_and_after_watcher_changes(cx: &mut TestAppContext) {
 
     wait_watcher(&fs, folder);
     fs.add_file(folder, ".photoview.db", 1);
+    fs.set_short_name(folder.join("PHOTOV~1.DB"), ".photoview.db");
+    fs.add_file(folder, ".photoview.db-journal", 1);
     fs.add_file(folder, "b.jpg", 1);
-    fs.emit_changed(folder, &[".photoview.db", "b.jpg"]);
+    fs.emit_changed(folder, &["PHOTOV~1.DB", ".photoview.db-journal", "b.jpg"]);
     wait_until(cx, &view, "new photo", |v| {
         names(v).iter().any(|n| n == "b.jpg")
     });
     assert_eq!(view.read_with(cx, |v, _| names(v)), ["a.jpg", "b.jpg"]);
 
     kit::change(cx, |s| s.show_hidden = true);
-    wait_until(cx, &view, "hidden files shown", |v| names(v).len() == 4);
+    wait_until(cx, &view, "hidden files shown", |v| names(v).len() == 5);
 }
 
 #[gpui::test]
